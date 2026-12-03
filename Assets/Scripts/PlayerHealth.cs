@@ -20,6 +20,9 @@ public class PlayerHealth : MonoBehaviour
         currentHealth = maxHealth;
         initialPosition = transform.position;
         controller = GetComponent<CharacterController>();
+
+        if (GameManager.Instance != null)
+            GameManager.Instance.UpdateHealthHUD(currentHealth, maxHealth);
     }
 
     public void RecibirDaño(float cantidad)
@@ -28,6 +31,9 @@ public class PlayerHealth : MonoBehaviour
             return;
 
         currentHealth = Mathf.Max(0f, currentHealth - cantidad);
+
+        if (GameManager.Instance != null)
+            GameManager.Instance.UpdateHealthHUD(currentHealth, maxHealth);
 
         if (currentHealth <= 0f)
         {
@@ -55,6 +61,7 @@ public class PlayerHealth : MonoBehaviour
 
         if (GameManager.Instance != null)
         {
+            GameManager.Instance.UpdateHealthHUD(currentHealth, maxHealth);
             GameManager.Instance.LoseCarriedCoins();
         }
     }

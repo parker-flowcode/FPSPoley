@@ -3,6 +3,7 @@ using TMPro;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.SceneManagement;
+using UnityEngine.UI;
 
 public class GameManager : MonoBehaviour
 {
@@ -23,6 +24,10 @@ public class GameManager : MonoBehaviour
     public TMP_Text depositedCoinsText;
     public TMP_Text timerText;
     public TMP_Text statusMessageText;
+
+    [Header("Salud del Jugador (HUD)")]
+    public Slider playerHealthBar;
+    public TMP_Text playerHealthText;
 
     private Coroutine messageCoroutine;
 
@@ -136,6 +141,20 @@ public class GameManager : MonoBehaviour
             depositedCoinsText.text = $"Baúl: {depositedCoins}";
 
         UpdateTimerUI();
+    }
+
+    public void UpdateHealthHUD(float current, float max)
+    {
+        if (playerHealthBar != null)
+        {
+            playerHealthBar.maxValue = max;
+            playerHealthBar.value = current;
+        }
+
+        if (playerHealthText != null)
+        {
+            playerHealthText.text = $"Vida: {current:0}/{max:0}";
+        }
     }
 
     private void UpdateTimerUI()

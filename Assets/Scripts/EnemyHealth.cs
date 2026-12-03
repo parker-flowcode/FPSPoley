@@ -22,11 +22,20 @@ public class EnemyHealth : MonoBehaviour
         {
             Morir();
         }
+        else if (GameManager.Instance != null)
+        {
+            GameManager.Instance.ShowMessage($"¡Enemigo herido! Salud: {salud:0}", 1.5f);
+        }
     }
 
     private void Morir()
     {
         isDead = true;
+
+        if (GameManager.Instance != null)
+        {
+            GameManager.Instance.ShowMessage("¡Enemigo eliminado!", 2f);
+        }
 
         if (deathEffectPrefab != null)
         {
