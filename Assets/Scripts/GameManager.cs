@@ -16,6 +16,7 @@ public class GameManager : MonoBehaviour
     public float timeLimit = 60f;
     private float timeRemaining;
     private bool isGameOver = false;
+    public bool IsGameOver => isGameOver;
 
     [Header("HUD (TextMeshPro)")]
     public TMP_Text carriedCoinsText;
@@ -84,6 +85,20 @@ public class GameManager : MonoBehaviour
         UpdateHUD();
         ShowMessage($"+{amount} monedas depositadas en el baúl");
         return amount;
+    }
+
+    public void LoseCarriedCoins()
+    {
+        if (isGameOver) return;
+
+        int lost = carriedCoins;
+        carriedCoins = 0;
+        UpdateHUD();
+
+        if (lost > 0)
+            ShowMessage($"¡Te han atrapado! Has perdido {lost} monedas sin depositar");
+        else
+            ShowMessage("¡Te han atrapado! Has vuelto al inicio");
     }
 
     public void ShowMessage(string message, float duration = 2.5f)
