@@ -31,6 +31,9 @@ public class PlayerController : MonoBehaviour
 
     void Update()
     {
+        if (GameManager.Instance != null && GameManager.Instance.IsGameOver)
+            return;
+
         // 1. Resetear gravedad si toca el suelo
         if (controller.isGrounded && velocity.y < 0)
         {

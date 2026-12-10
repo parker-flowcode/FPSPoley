@@ -1,47 +1,62 @@
+using System.Collections;
 using UnityEngine;
 using UnityEngine.AI;
 
 /// <summary>
-/// IA del enemigo con percepción por Raycast, persecución con NavMeshAgent
-/// y ataque cuerpo a cuerpo o a distancia mediante proyectiles.
+/// IA del enemigo armado: patrulla en zona, detección por Raycast, persecución con NavMeshAgent,
+/// combate a distancia con proyectiles y ataque cuerpo a cuerpo por Trigger.
 /// </summary>
 [RequireComponent(typeof(NavMeshAgent))]
 public class EnemyAI : MonoBehaviour
 {
     public enum EnemyState
     {
-        Idle,
+        Patrullar,
         Perseguir,
         Atacar
     }
 
     [Header("Estado y Referencias")]
-    public EnemyState currentState = EnemyState.Idle;
+    public EnemyState currentState = EnemyState.Patrullar;
     public NavMeshAgent agent;
     public Transform player;
     public Transform eyePoint;
 
     [Header("Percepción (Raycast)")]
-    public float visionRange = 15f;
-    public float eyeHeightOffset = 1.2f;
+    public float visionRange = 28f;
+    public float eyeHeightOffset = 1.45f;
+
+    [Header("Patrulla")]
+    public bool enablePatrol = true;
+    public float patrolRadius = 8f;
+    public float patrolWaitTime = 2.5f;
 
     [Header("Ataque Cuerpo a Cuerpo (Trigger)")]
-    public float contactDamage = 25f;
+    public float contactDamage = 20f;
     public float meleeCooldown = 1.5f;
 
-    [Header("Ataque a Distancia (Proyectil)")]
-    public bool canShoot = false;
-    public float shootRange = 12f;
+    [Header("Ataque a Distancia (Arma 3D + Proyectil)")]
+    public bool canShoot = true;
+    public float shootRange = 16f;
     public GameObject bulletPrefab;
     public Transform firePoint;
-    public float shotForce = 1500f;
-    public float fireInterval = 2f;
+    public float bulletSpeed = 42f;
+    public float bulletDamage = 15f;
+    public float fireInterval = 1.4f;
+    public float aimSpread = 2.5f;
+    public Light muzzleLight;
 
+    private Vector3 spawnPosition;
+    private float patrolTimer = 0f;
     private float lastMeleeTime = -999f;
     private float lastShootTime = -999f;
+    private float loseSightTimer = 0f;
+    private const float MemoryDuration = 4f;
 
     void Start()
     {
+        spawnPosition = transform.position;
+
         if (agent == null)
             agent = GetComponent<NavMeshAgent>();
 
@@ -51,6 +66,9 @@ public class EnemyAI : MonoBehaviour
             if (playerObj != null)
                 player = playerObj.transform;
         }
+
+        if (muzzleLight != null)
+            muzzleLight.enabled = false;
     }
 
     void Update()
@@ -68,21 +86,29 @@ public class EnemyAI : MonoBehaviour
 
         if (veAlJugador)
         {
+            loseSightTimer = MemoryDuration;
             if (canShoot && distancia <= shootRange)
                 currentState = EnemyState.Atacar;
             else
                 currentState = EnemyState.Perseguir;
         }
-        else if (currentState == EnemyState.Atacar)
+        else
         {
-            currentState = EnemyState.Perseguir;
+            if (loseSightTimer > 0f)
+            {
+                loseSightTimer -= Time.deltaTime;
+                currentState = EnemyState.Perseguir;
+            }
+            else
+            {
+                currentState = EnemyState.Patrullar;
+            }
         }
 
         switch (currentState)
         {
-            case EnemyState.Idle:
-                if (agent != null && agent.isOnNavMesh && agent.hasPath)
-                    agent.ResetPath();
+            case EnemyState.Patrullar:
+                Patrullar();
                 break;
 
             case EnemyState.Perseguir:
@@ -119,7 +145,6 @@ public class EnemyAI : MonoBehaviour
                     return true;
                 }
 
-                // Choca con una pared u obstáculo antes de llegar al jugador
                 Debug.DrawLine(origin, hit.point, Color.red);
                 return false;
             }
@@ -127,6 +152,28 @@ public class EnemyAI : MonoBehaviour
 
         Debug.DrawLine(origin, origin + direccion * Mathf.Min(distancia, visionRange), Color.red);
         return false;
+    }
+
+    private void Patrullar()
+    {
+        if (!enablePatrol || agent == null || !agent.isOnNavMesh)
+            return;
+
+        agent.isStopped = false;
+
+        if (!agent.pathPending && agent.remainingDistance <= 0.6f)
+        {
+            patrolTimer += Time.deltaTime;
+            if (patrolTimer >= patrolWaitTime)
+            {
+                patrolTimer = 0f;
+                Vector3 randomDir = Random.insideUnitSphere * patrolRadius + spawnPosition;
+                if (NavMesh.SamplePosition(randomDir, out NavMeshHit navHit, patrolRadius, NavMesh.AllAreas))
+                {
+                    agent.SetDestination(navHit.position);
+                }
+            }
+        }
     }
 
     private void PerseguirJugador()
@@ -141,12 +188,15 @@ public class EnemyAI : MonoBehaviour
     private void AtacarADistancia()
     {
         if (agent != null && agent.isOnNavMesh)
-        {
             agent.isStopped = true;
-        }
 
-        Vector3 lookPos = new Vector3(player.position.x, transform.position.y, player.position.z);
-        transform.LookAt(lookPos);
+        Vector3 lookDir = player.position - transform.position;
+        lookDir.y = 0f;
+        if (lookDir.sqrMagnitude > 0.001f)
+        {
+            Quaternion targetRot = Quaternion.LookRotation(lookDir);
+            transform.rotation = Quaternion.Slerp(transform.rotation, targetRot, Time.deltaTime * 8f);
+        }
 
         if (Time.time - lastShootTime >= fireInterval)
         {
@@ -159,11 +209,22 @@ public class EnemyAI : MonoBehaviour
     {
         if (bulletPrefab == null || firePoint == null) return;
 
+        if (muzzleLight != null)
+            StartCoroutine(FlashMuzzle());
+
         Vector3 targetPos = player.position;
         Vector3 dir = (targetPos - firePoint.position).normalized;
-        Quaternion rot = Quaternion.LookRotation(dir);
 
-        GameObject currentBullet = Instantiate(bulletPrefab, firePoint.position, rot);
+        if (aimSpread > 0.01f)
+        {
+            dir = (Quaternion.Euler(
+                Random.Range(-aimSpread, aimSpread),
+                Random.Range(-aimSpread, aimSpread),
+                0f) * dir).normalized;
+        }
+
+        Quaternion rot = Quaternion.LookRotation(dir);
+        GameObject currentBullet = Instantiate(bulletPrefab, firePoint.position + dir * 0.15f, rot);
 
         Collider[] enemyCols = GetComponentsInChildren<Collider>();
         Collider bulletCol = currentBullet.GetComponent<Collider>();
@@ -178,11 +239,24 @@ public class EnemyAI : MonoBehaviour
 
         Bullet bulletScript = currentBullet.GetComponent<Bullet>();
         if (bulletScript != null)
+        {
+            bulletScript.damage = bulletDamage;
             bulletScript.targetTag = "Player";
+        }
 
         Rigidbody rb = currentBullet.GetComponent<Rigidbody>();
         if (rb != null)
-            rb.AddForce(dir * shotForce);
+        {
+            rb.interpolation = RigidbodyInterpolation.Interpolate;
+            rb.linearVelocity = dir * bulletSpeed;
+        }
+    }
+
+    private IEnumerator FlashMuzzle()
+    {
+        muzzleLight.enabled = true;
+        yield return new WaitForSeconds(0.06f);
+        muzzleLight.enabled = false;
     }
 
     private void OnTriggerEnter(Collider other)
@@ -194,9 +268,7 @@ public class EnemyAI : MonoBehaviour
             lastMeleeTime = Time.time;
             PlayerHealth playerHealth = other.GetComponentInParent<PlayerHealth>();
             if (playerHealth != null)
-            {
                 playerHealth.RecibirDaño(contactDamage);
-            }
         }
     }
 }
