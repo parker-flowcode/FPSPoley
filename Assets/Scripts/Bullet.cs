@@ -58,6 +58,7 @@ public class Bullet : MonoBehaviour
         {
             if (col == null || col.transform.IsChildOf(transform)) continue;
             if (shooterRoot != null && col.transform.IsChildOf(shooterRoot)) continue;
+            if (col.GetComponentInParent<Bullet>() != null) continue;
 
             // Solo resolver en Overlap inicial si ya nace dentro de un enemigo/jugador (disparo a quemarropa)
             if ((targetTag == "Enemy" && col.GetComponentInParent<EnemyHealth>() != null) ||
@@ -96,6 +97,8 @@ public class Bullet : MonoBehaviour
                     if (hit.collider == null || hit.collider.transform.IsChildOf(transform))
                         continue;
                     if (shooterRoot != null && hit.collider.transform.IsChildOf(shooterRoot))
+                        continue;
+                    if (hit.collider.GetComponentInParent<Bullet>() != null)
                         continue;
 
                     HandleImpact(hit.collider, hit.point, hit.normal);
@@ -139,6 +142,8 @@ public class Bullet : MonoBehaviour
     {
         if (hasImpacted) return;
         if (shooterRoot != null && collision.collider.transform.IsChildOf(shooterRoot))
+            return;
+        if (collision.collider.GetComponentInParent<Bullet>() != null)
             return;
 
         Vector3 hitPoint = transform.position;

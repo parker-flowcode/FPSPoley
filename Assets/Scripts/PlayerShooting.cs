@@ -24,7 +24,7 @@ public class PlayerShooting : MonoBehaviour
 
     [Header("Munición y Recarga (Tecla R)")]
     public bool useAmmo = true;
-    public bool autoReloadOnEmpty = false;
+    public bool autoReloadOnEmpty = true;
     public int magazineSize = 12;
     public float reloadTime = 1.3f;
     private int currentAmmo;
@@ -60,6 +60,9 @@ public class PlayerShooting : MonoBehaviour
     public AudioClip emptyClickSound;
 
     private float nextFireTime = 0f;
+    private float fireBufferTimer = 0f;
+    private float resumeFireBlockUntil = 0f;
+    private bool wasGameplayActive = false;
     private Vector3 weaponInitialLocalPos;
     private Quaternion weaponInitialLocalRot = Quaternion.identity;
     private bool weaponPoseCached = false;
@@ -204,10 +207,28 @@ public class PlayerShooting : MonoBehaviour
 
     void LateUpdate()
     {
-        if (GameManager.Instance != null && !GameManager.Instance.IsGameplayActive)
+        bool gameplayActive = GameManager.Instance == null || GameManager.Instance.IsGameplayActive;
+        if (!gameplayActive)
         {
+            wasGameplayActive = false;
+            fireBufferTimer = 0f;
             if (isZooming) SetZoomState(false, immediateFov: true);
             return;
+        }
+
+        if (!wasGameplayActive)
+        {
+            wasGameplayActive = true;
+            // Evitar tiro accidental en el mismo clic con el que se pulsa Jugar/Reanudar en el menú
+            resumeFireBlockUntil = Time.unscaledTime + 0.12f;
+        }
+
+        // Blindaje: nunca permitir quedarse bloqueado en recarga si la corrutina no está activa
+        if (isReloading && reloadCoroutine == null)
+        {
+            isReloading = false;
+            reloadPosWeight = 0f;
+            UpdateAmmoUI();
         }
 
         UpdateWeaponViewAnimation();
@@ -227,37 +248,44 @@ public class PlayerShooting : MonoBehaviour
         // Recarga manual con R
         if (useAmmo && Keyboard.current != null && Keyboard.current.rKey.wasPressedThisFrame && currentAmmo < magazineSize)
         {
-            reloadCoroutine = StartCoroutine(ReloadRoutine());
+            StartReload();
             return;
         }
 
+        if (Time.unscaledTime < resumeFireBlockUntil)
+            return;
+
+        if (Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame)
+            fireBufferTimer = 0.12f;
+        else
+            fireBufferTimer = Mathf.Max(0f, fireBufferTimer - Time.deltaTime);
+
         bool firePressed = Mouse.current != null && (automatic
             ? Mouse.current.leftButton.isPressed
-            : Mouse.current.leftButton.wasPressedThisFrame);
+            : (Mouse.current.leftButton.wasPressedThisFrame || fireBufferTimer > 0f));
 
         if (firePressed && Time.time >= nextFireTime)
         {
+            fireBufferTimer = 0f;
+
             if (useAmmo && currentAmmo <= 0)
             {
-                if (autoReloadOnEmpty)
-                {
-                    reloadCoroutine = StartCoroutine(ReloadRoutine());
-                }
-                else
-                {
-                    if (emptyClickSound != null && audioSource != null)
-                        audioSource.PlayOneShot(emptyClickSound);
-                    else
-                        SoundManager.Instance?.PlayEmptyClick();
-                    if (GameManager.Instance != null)
-                        GameManager.Instance.ShowMessage("Sin balas - Pulsa R para recargar", 1.2f);
-                }
+                // Siempre recargar automáticamente al intentar disparar con el cargador vacío
+                StartReload();
                 return;
             }
 
             nextFireTime = Time.time + fireRate;
             Fire();
         }
+    }
+
+    private void StartReload()
+    {
+        if (isReloading) return;
+        if (reloadCoroutine != null)
+            StopCoroutine(reloadCoroutine);
+        reloadCoroutine = StartCoroutine(ReloadRoutine());
     }
 
     private void Fire()
@@ -278,7 +306,7 @@ public class PlayerShooting : MonoBehaviour
         if (useAmmo && currentAmmo <= 0)
         {
             if (autoReloadOnEmpty)
-                reloadCoroutine = StartCoroutine(ReloadRoutine());
+                StartReload();
             else if (GameManager.Instance != null)
                 GameManager.Instance.ShowMessage("Cargador vacío - Pulsa R para recargar", 1.8f);
         }
@@ -479,6 +507,7 @@ public class PlayerShooting : MonoBehaviour
 
         currentAmmo = magazineSize;
         isReloading = false;
+        reloadCoroutine = null;
         UpdateAmmoUI();
     }
 
@@ -511,33 +540,58 @@ public class PlayerShooting : MonoBehaviour
 
     private void DispararProyectil()
     {
-        if (bulletPrefab == null || firePoint == null) return;
+        if (bulletPrefab == null || firePoint == null)
+        {
+            // Fallback seguro para jamás disparar balas vacías sin daño
+            DispararRaycast();
+            return;
+        }
 
         Vector3 playerVel = playerController != null ? playerController.velocity : Vector3.zero;
         Vector3 spawnPos = firePoint.position + playerVel * Time.deltaTime;
-
         Vector3 shootDir = firePoint.forward;
+
         if (Camera.main != null)
         {
+            Transform camTr = Camera.main.transform;
             Ray aimRay = Camera.main.ViewportPointToRay(new Vector3(0.5f, 0.5f, 0));
             Vector3 targetPoint = aimRay.GetPoint(range);
+            float nearestDist = range;
 
             RaycastHit[] hits = Physics.RaycastAll(aimRay, range, ~0, QueryTriggerInteraction.Ignore);
             System.Array.Sort(hits, (a, b) => a.distance.CompareTo(b.distance));
 
             foreach (RaycastHit hit in hits)
             {
-                if (hit.transform.IsChildOf(transform.root))
+                if (hit.collider == null || hit.transform.IsChildOf(transform.root))
+                    continue;
+                if (hit.collider.GetComponentInParent<Bullet>() != null || hit.collider.GetComponentInParent<Grenade>() != null)
                     continue;
 
                 targetPoint = hit.point;
+                nearestDist = hit.distance;
                 break;
             }
 
-            shootDir = (targetPoint - spawnPos).normalized;
+            // Si el cañón está metido en una pared/enemigo muy cerca, lanzar desde delante de la cámara para no tragarse la bala
+            if (nearestDist < 1.5f || Physics.Linecast(camTr.position, spawnPos, out RaycastHit blockHit, ~0, QueryTriggerInteraction.Ignore)
+                && !blockHit.transform.IsChildOf(transform.root)
+                && blockHit.collider.GetComponentInParent<Bullet>() == null)
+            {
+                spawnPos = camTr.position + aimRay.direction * 0.45f;
+                shootDir = aimRay.direction;
+            }
+            else
+            {
+                Vector3 toTarget = targetPoint - spawnPos;
+                shootDir = toTarget.sqrMagnitude > 0.25f ? toTarget.normalized : aimRay.direction;
+            }
         }
 
         int count = Mathf.Max(1, pelletsPerShot);
+        Collider[] playerCols = transform.root.GetComponentsInChildren<Collider>();
+        Collider[] spawnedBulletCols = new Collider[count];
+
         for (int i = 0; i < count; i++)
         {
             Vector3 pelletDir = shootDir;
@@ -551,14 +605,21 @@ public class PlayerShooting : MonoBehaviour
             Quaternion shootRot = Quaternion.LookRotation(pelletDir);
             GameObject currentBullet = Instantiate(bulletPrefab, spawnPos + pelletDir * 0.1f, shootRot);
 
-            Collider[] playerCols = transform.root.GetComponentsInChildren<Collider>();
             Collider bulletCol = currentBullet.GetComponent<Collider>();
+            spawnedBulletCols[i] = bulletCol;
             if (bulletCol != null)
             {
                 foreach (Collider col in playerCols)
                 {
                     if (!col.isTrigger)
                         Physics.IgnoreCollision(col, bulletCol);
+                }
+
+                // Evitar que los perdigones de la escopeta choquen entre sí al salir del cañón
+                for (int prev = 0; prev < i; prev++)
+                {
+                    if (spawnedBulletCols[prev] != null)
+                        Physics.IgnoreCollision(spawnedBulletCols[prev], bulletCol);
                 }
             }
 
@@ -630,6 +691,14 @@ public class PlayerShooting : MonoBehaviour
 
     private void OnDisable()
     {
+        if (reloadCoroutine != null)
+        {
+            StopCoroutine(reloadCoroutine);
+            reloadCoroutine = null;
+        }
+        isReloading = false;
+        reloadPosWeight = 0f;
+
         if (isZooming)
             SetZoomState(false, immediateFov: true);
     }
