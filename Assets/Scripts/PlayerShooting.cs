@@ -1,4 +1,5 @@
 using System.Collections;
+using Unity.Cinemachine;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -42,6 +43,11 @@ public class PlayerShooting : MonoBehaviour
     public float reloadDropDistance = 0.07f;
     public float reloadTiltAngle = 22f;
 
+    [Header("Mira Telescópica / Zoom (Clic Derecho)")]
+    public bool canZoom = false;
+    public float zoomFov = 18f;
+    public float zoomLerpSpeed = 12f;
+
     [Header("Feedback Visual y Audio")]
     public ParticleSystem muzzleFlash;
     public Light muzzleLight;
@@ -60,9 +66,26 @@ public class PlayerShooting : MonoBehaviour
     private Coroutine muzzleLightCoroutine;
     private Coroutine reloadCoroutine;
     private CharacterController playerController;
+    private PlayerController playerMovement;
+    private PlayerGrenade playerGrenade;
+    private CinemachineCamera cinemachineCam;
+    private float normalFov = 60f;
+    private bool isZooming = false;
+
+    // Composición unificada de animaciones en primera persona (sway, bob, sprint, desenfunde, retroceso)
+    private Vector3 recoilPosOffset = Vector3.zero;
+    private Vector3 recoilEulerOffset = Vector3.zero;
+    private Vector3 swayPosOffset = Vector3.zero;
+    private Vector3 swayEulerOffset = Vector3.zero;
+    private float walkBobPhase = 0f;
+    private float sprintBlend = 0f;
+    private float equipAnimProgress = 1f;
+    private float reloadPosWeight = 0f;
+    private bool hasEquippedOnce = false;
 
     public int CurrentAmmo => currentAmmo;
     public bool IsReloading => isReloading;
+    public bool IsZooming => isZooming;
 
     private void CacheWeaponPose()
     {
@@ -92,21 +115,27 @@ public class PlayerShooting : MonoBehaviour
         float newSpread,
         float newBulletSpeed,
         GameObject newBulletPrefab,
-        Transform newFirePoint)
+        Transform newFirePoint,
+        bool newCanZoom = false,
+        float newZoomFov = 18f)
     {
+        SetZoomState(false, immediateFov: true);
+
         if (reloadCoroutine != null)
         {
             StopCoroutine(reloadCoroutine);
             reloadCoroutine = null;
         }
         isReloading = false;
+        reloadPosWeight = 0f;
 
         CacheWeaponPose();
-        if (weaponPoseCached && weaponTransform != null)
-        {
-            weaponTransform.localPosition = weaponInitialLocalPos;
-            weaponTransform.localRotation = weaponInitialLocalRot;
-        }
+        recoilPosOffset = Vector3.zero;
+        recoilEulerOffset = Vector3.zero;
+        equipAnimProgress = hasEquippedOnce ? 0f : 1f;
+        if (hasEquippedOnce)
+            SoundManager.Instance?.PlayWeaponSwitch();
+        hasEquippedOnce = true;
 
         weaponName = newName;
         automatic = newAutomatic;
@@ -119,6 +148,8 @@ public class PlayerShooting : MonoBehaviour
         pelletsPerShot = Mathf.Max(1, newPellets);
         spreadAngle = Mathf.Max(0f, newSpread);
         bulletSpeed = newBulletSpeed;
+        canZoom = newCanZoom;
+        zoomFov = newZoomFov;
 
         if (newBulletPrefab != null)
             bulletPrefab = newBulletPrefab;
@@ -128,10 +159,41 @@ public class PlayerShooting : MonoBehaviour
         UpdateAmmoUI();
     }
 
+    public bool RefillCurrentMagazine()
+    {
+        if (currentAmmo >= magazineSize && !isReloading)
+            return false;
+
+        if (reloadCoroutine != null)
+        {
+            StopCoroutine(reloadCoroutine);
+            reloadCoroutine = null;
+        }
+
+        isReloading = false;
+        currentAmmo = magazineSize;
+        if (weaponPoseCached && weaponTransform != null)
+        {
+            weaponTransform.localPosition = weaponInitialLocalPos;
+            weaponTransform.localRotation = weaponInitialLocalRot;
+        }
+
+        UpdateAmmoUI();
+        return true;
+    }
+
     void Start()
     {
         currentAmmo = magazineSize;
         playerController = GetComponentInParent<CharacterController>();
+        playerMovement = GetComponentInParent<PlayerController>();
+        playerGrenade = GetComponentInParent<PlayerGrenade>();
+        cinemachineCam = FindFirstObjectByType<CinemachineCamera>();
+        if (cinemachineCam != null)
+            normalFov = cinemachineCam.Lens.FieldOfView;
+        else if (Camera.main != null)
+            normalFov = Camera.main.fieldOfView;
+
         CacheWeaponPose();
 
         if (muzzleLight != null)
@@ -142,11 +204,22 @@ public class PlayerShooting : MonoBehaviour
 
     void LateUpdate()
     {
-        if (!isReloading)
-            RecoverRecoil();
-
-        if (GameManager.Instance != null && GameManager.Instance.IsGameOver)
+        if (GameManager.Instance != null && !GameManager.Instance.IsGameplayActive)
+        {
+            if (isZooming) SetZoomState(false, immediateFov: true);
             return;
+        }
+
+        UpdateWeaponViewAnimation();
+
+        // Zoom con clic derecho (solo armas con mira como M107)
+        bool wantsZoom = canZoom && !isReloading && Mouse.current != null && Mouse.current.rightButton.isPressed;
+        if (wantsZoom != isZooming)
+        {
+            SetZoomState(wantsZoom, immediateFov: false);
+            SoundManager.Instance?.PlayScopeToggle(wantsZoom);
+        }
+        UpdateZoomFov();
 
         if (isReloading)
             return;
@@ -174,6 +247,8 @@ public class PlayerShooting : MonoBehaviour
                 {
                     if (emptyClickSound != null && audioSource != null)
                         audioSource.PlayOneShot(emptyClickSound);
+                    else
+                        SoundManager.Instance?.PlayEmptyClick();
                     if (GameManager.Instance != null)
                         GameManager.Instance.ShowMessage("Sin balas - Pulsa R para recargar", 1.2f);
                 }
@@ -203,7 +278,7 @@ public class PlayerShooting : MonoBehaviour
         if (useAmmo && currentAmmo <= 0)
         {
             if (autoReloadOnEmpty)
-                StartCoroutine(ReloadRoutine());
+                reloadCoroutine = StartCoroutine(ReloadRoutine());
             else if (GameManager.Instance != null)
                 GameManager.Instance.ShowMessage("Cargador vacío - Pulsa R para recargar", 1.8f);
         }
@@ -226,12 +301,33 @@ public class PlayerShooting : MonoBehaviour
                 StopCoroutine(muzzleLightCoroutine);
             muzzleLightCoroutine = StartCoroutine(FlashMuzzleLight());
         }
-
-        if (weaponTransform != null)
+        else if (firePoint != null)
         {
-            weaponTransform.localPosition = weaponInitialLocalPos - Vector3.forward * recoilKickback;
-            weaponTransform.localRotation = weaponInitialLocalRot * Quaternion.Euler(-recoilUpAngle, 0f, 0f);
+            SpawnDynamicMuzzleFlash(firePoint.position);
         }
+
+        // Retroceso aditivo escalado según calibre del arma
+        float powerMult = 1f;
+        string lower = (weaponName ?? "").ToLowerInvariant();
+        if (lower.Contains("m107")) powerMult = 2.1f;
+        else if (lower.Contains("bennelli") || lower.Contains("m4")) powerMult = 1.85f;
+        else if (lower.Contains("ak")) powerMult = 1.25f;
+        else if (lower.Contains("uzi")) powerMult = 0.72f;
+
+        recoilPosOffset += new Vector3(
+            Random.Range(-0.004f, 0.004f) * powerMult,
+            0.006f * powerMult,
+            -recoilKickback * powerMult
+        );
+        recoilPosOffset.z = Mathf.Clamp(recoilPosOffset.z, -0.15f, 0.02f);
+        recoilEulerOffset += new Vector3(
+            -recoilUpAngle * powerMult,
+            Random.Range(-0.9f, 0.9f) * powerMult,
+            Random.Range(-1.4f, 1.4f) * powerMult
+        );
+        recoilEulerOffset.x = Mathf.Clamp(recoilEulerOffset.x, -16f, 2f);
+
+        GameManager.Instance?.PulseCrosshair(0.75f * powerMult);
 
         if (shootSound != null)
         {
@@ -240,23 +336,98 @@ public class PlayerShooting : MonoBehaviour
             else
                 AudioSource.PlayClipAtPoint(shootSound, transform.position);
         }
+        else
+        {
+            SoundManager.Instance?.PlayWeaponShot(weaponName);
+        }
     }
 
-    private void RecoverRecoil()
+    private void SpawnDynamicMuzzleFlash(Vector3 worldPos)
+    {
+        GameObject flashObj = new GameObject("MuzzleFlashLight");
+        flashObj.transform.position = worldPos;
+        Light l = flashObj.AddComponent<Light>();
+        l.type = LightType.Point;
+        l.color = new Color(1f, 0.72f, 0.25f);
+        l.intensity = 7.5f;
+        l.range = 6.5f;
+        Destroy(flashObj, 0.055f);
+    }
+
+    private void UpdateWeaponViewAnimation()
     {
         if (weaponTransform == null) return;
+        if (playerGrenade != null && playerGrenade.IsThrowing) return;
 
-        weaponTransform.localPosition = Vector3.Lerp(
-            weaponTransform.localPosition,
-            weaponInitialLocalPos,
-            Time.deltaTime * recoilReturnSpeed
+        CacheWeaponPose();
+        float dt = Time.deltaTime;
+
+        // 1. Recuperación suave del retroceso
+        float recSpeed = recoilReturnSpeed;
+        recoilPosOffset = Vector3.Lerp(recoilPosOffset, Vector3.zero, dt * recSpeed);
+        recoilEulerOffset = Vector3.Lerp(recoilEulerOffset, Vector3.zero, dt * recSpeed);
+
+        // 2. Desenfunde suave al cambiar de arma
+        equipAnimProgress = Mathf.MoveTowards(equipAnimProgress, 1f, dt * 4.4f);
+        float equipEase = 1f - Mathf.Pow(1f - equipAnimProgress, 3f);
+        Vector3 equipPos = new Vector3(0f, -0.16f * (1f - equipEase), -0.06f * (1f - equipEase));
+        Vector3 equipEuler = new Vector3(24f * (1f - equipEase), -10f * (1f - equipEase), 0f);
+
+        // 3. Inercia de ratón (Weapon Sway)
+        Vector2 mouseDelta = Mouse.current != null ? Mouse.current.delta.ReadValue() : Vector2.zero;
+        Vector3 targetSwayPos = new Vector3(
+            Mathf.Clamp(-mouseDelta.x * 0.00055f, -0.022f, 0.022f),
+            Mathf.Clamp(-mouseDelta.y * 0.00045f, -0.018f, 0.018f),
+            0f
+        );
+        Vector3 targetSwayEuler = new Vector3(
+            Mathf.Clamp(mouseDelta.y * 0.09f, -3.5f, 3.5f),
+            Mathf.Clamp(-mouseDelta.x * 0.11f, -4.5f, 4.5f),
+            Mathf.Clamp(mouseDelta.x * 0.08f, -3.5f, 3.5f)
+        );
+        if (isZooming)
+        {
+            targetSwayPos *= 0.2f;
+            targetSwayEuler *= 0.2f;
+        }
+        swayPosOffset = Vector3.Lerp(swayPosOffset, targetSwayPos, dt * 10f);
+        swayEulerOffset = Vector3.Lerp(swayEulerOffset, targetSwayEuler, dt * 10f);
+
+        // 4. Respiración en reposo + balanceo de pasos + inclinación de sprint
+        float speed = playerMovement != null ? playerMovement.HorizontalSpeed : 0f;
+        bool grounded = playerMovement == null || playerMovement.IsGrounded;
+        bool sprinting = playerMovement != null && playerMovement.IsSprinting && !isZooming && !isReloading;
+
+        float moveFactor = grounded ? Mathf.Clamp01(speed / 7.5f) : 0f;
+        float bobFreq = sprinting ? 13.5f : 9.2f;
+        if (moveFactor > 0.05f)
+            walkBobPhase += dt * bobFreq * Mathf.Lerp(0.65f, 1.15f, moveFactor);
+
+        float bobAmp = (sprinting ? 0.015f : 0.0085f) * moveFactor * (isZooming ? 0.15f : 1f);
+        float idleBreath = Mathf.Sin(Time.time * 2.1f) * 0.0028f * (1f - moveFactor * 0.6f);
+        Vector3 bobPos = new Vector3(
+            Mathf.Cos(walkBobPhase * 0.5f) * bobAmp,
+            Mathf.Abs(Mathf.Sin(walkBobPhase)) * -bobAmp * 1.1f + idleBreath,
+            0f
+        );
+        Vector3 bobEuler = new Vector3(
+            Mathf.Sin(walkBobPhase) * 0.9f * moveFactor,
+            0f,
+            Mathf.Cos(walkBobPhase * 0.5f) * (sprinting ? 2.6f : 1.1f) * moveFactor
         );
 
-        weaponTransform.localRotation = Quaternion.Slerp(
-            weaponTransform.localRotation,
-            weaponInitialLocalRot,
-            Time.deltaTime * recoilReturnSpeed
-        );
+        sprintBlend = Mathf.Lerp(sprintBlend, sprinting ? 1f : 0f, dt * 8f);
+        Vector3 sprintPos = new Vector3(-0.025f, -0.028f, -0.015f) * sprintBlend;
+        Vector3 sprintEuler = new Vector3(8f, -14f, 9f) * sprintBlend;
+
+        // 5. Offset de recarga suave si estamos recargando
+        float safeDrop = Mathf.Min(reloadDropDistance, 0.08f);
+        float safeTilt = Mathf.Min(reloadTiltAngle, 25f);
+        Vector3 reloadPos = new Vector3(0f, -safeDrop, -0.03f) * reloadPosWeight;
+        Vector3 reloadEuler = new Vector3(safeTilt, 0f, -18f) * reloadPosWeight;
+
+        weaponTransform.localPosition = weaponInitialLocalPos + swayPosOffset + bobPos + sprintPos + equipPos + recoilPosOffset + reloadPos;
+        weaponTransform.localRotation = weaponInitialLocalRot * Quaternion.Euler(swayEulerOffset + bobEuler + sprintEuler + equipEuler + recoilEulerOffset + reloadEuler);
     }
 
     private IEnumerator FlashMuzzleLight()
@@ -268,16 +439,14 @@ public class PlayerShooting : MonoBehaviour
 
     private IEnumerator ReloadRoutine()
     {
+        SetZoomState(false, immediateFov: false);
         isReloading = true;
         UpdateAmmoUI();
 
         if (reloadSound != null && audioSource != null)
             audioSource.PlayOneShot(reloadSound);
-
-        float safeDrop = Mathf.Min(reloadDropDistance, 0.08f);
-        float safeTilt = Mathf.Min(reloadTiltAngle, 25f);
-        Vector3 loweredPos = weaponInitialLocalPos + new Vector3(0f, -safeDrop, -0.03f);
-        Quaternion tiltedRot = weaponInitialLocalRot * Quaternion.Euler(safeTilt, 0f, -18f);
+        else
+            SoundManager.Instance?.PlayReloadStart();
 
         float halfTime = reloadTime * 0.35f;
         float holdTime = reloadTime * 0.30f;
@@ -287,38 +456,26 @@ public class PlayerShooting : MonoBehaviour
         while (elapsed < halfTime)
         {
             elapsed += Time.deltaTime;
-            float t = Mathf.Clamp01(elapsed / halfTime);
-            if (weaponTransform != null)
-            {
-                weaponTransform.localPosition = Vector3.Lerp(weaponInitialLocalPos, loweredPos, t);
-                weaponTransform.localRotation = Quaternion.Slerp(weaponInitialLocalRot, tiltedRot, t);
-            }
+            reloadPosWeight = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(elapsed / halfTime));
             yield return null;
         }
+        reloadPosWeight = 1f;
 
         // 2. Pausa simulando cambio de cargador
         yield return new WaitForSeconds(holdTime);
+
+        if (reloadSound == null)
+            SoundManager.Instance?.PlayReloadEnd();
 
         // 3. Subir el arma de nuevo
         elapsed = 0f;
         while (elapsed < halfTime)
         {
             elapsed += Time.deltaTime;
-            float t = Mathf.Clamp01(elapsed / halfTime);
-            if (weaponTransform != null)
-            {
-                weaponTransform.localPosition = Vector3.Lerp(loweredPos, weaponInitialLocalPos, t);
-                weaponTransform.localRotation = Quaternion.Slerp(tiltedRot, weaponInitialLocalRot, t);
-            }
+            reloadPosWeight = Mathf.SmoothStep(1f, 0f, Mathf.Clamp01(elapsed / halfTime));
             yield return null;
         }
-
-        CacheWeaponPose();
-        if (weaponPoseCached && weaponTransform != null)
-        {
-            weaponTransform.localPosition = weaponInitialLocalPos;
-            weaponTransform.localRotation = weaponInitialLocalRot;
-        }
+        reloadPosWeight = 0f;
 
         currentAmmo = magazineSize;
         isReloading = false;
@@ -410,6 +567,7 @@ public class PlayerShooting : MonoBehaviour
             {
                 bulletScript.damage = damage;
                 bulletScript.targetTag = "Enemy";
+                bulletScript.shooterRoot = transform.root;
             }
 
             Rigidbody rb = currentBullet.GetComponent<Rigidbody>();
@@ -419,5 +577,60 @@ public class PlayerShooting : MonoBehaviour
                 rb.linearVelocity = pelletDir * bulletSpeed + playerVel;
             }
         }
+    }
+
+    private void SetZoomState(bool active, bool immediateFov)
+    {
+        isZooming = active;
+
+        // Ocultar el modelo 3D del arma mientras miramos por la mira telescópica
+        if (weaponTransform != null)
+        {
+            foreach (Renderer r in weaponTransform.GetComponentsInChildren<Renderer>(true))
+                r.enabled = !active;
+        }
+
+        if (GameManager.Instance != null)
+            GameManager.Instance.SetScopeOverlay(active);
+
+        if (immediateFov)
+            ApplyCameraFov(active ? zoomFov : normalFov);
+    }
+
+    private void UpdateZoomFov()
+    {
+        float targetFov = isZooming ? zoomFov : normalFov;
+        float currentFov = GetCurrentCameraFov();
+        if (Mathf.Abs(currentFov - targetFov) > 0.05f)
+        {
+            ApplyCameraFov(Mathf.Lerp(currentFov, targetFov, Time.deltaTime * zoomLerpSpeed));
+        }
+    }
+
+    private float GetCurrentCameraFov()
+    {
+        if (cinemachineCam != null)
+            return cinemachineCam.Lens.FieldOfView;
+        return Camera.main != null ? Camera.main.fieldOfView : normalFov;
+    }
+
+    private void ApplyCameraFov(float fov)
+    {
+        if (cinemachineCam != null)
+        {
+            LensSettings lens = cinemachineCam.Lens;
+            lens.FieldOfView = fov;
+            cinemachineCam.Lens = lens;
+        }
+        else if (Camera.main != null)
+        {
+            Camera.main.fieldOfView = fov;
+        }
+    }
+
+    private void OnDisable()
+    {
+        if (isZooming)
+            SetZoomState(false, immediateFov: true);
     }
 }

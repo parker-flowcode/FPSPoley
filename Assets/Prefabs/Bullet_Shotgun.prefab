@@ -158,6 +158,8 @@ MonoBehaviour:
   vidaUtil: 3
   damage: 25
   targetTag: Enemy
+  sweepRadius: 0.12
+  shooterRoot: {fileID: 0}
   impactEffectPrefab: {fileID: 3703597162459216476, guid: 9c8fc6fb77f54a34f9c346a5fa83af41, type: 3}
   enemyImpactEffectPrefab: {fileID: 0}
   impactLifetime: 1.5

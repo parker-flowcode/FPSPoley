@@ -40,6 +40,7 @@ public class WeaponShopStand : MonoBehaviour
         if (wm.HasWeapon(weaponId))
         {
             wm.EquipById(weaponId);
+            SoundManager.Instance?.PlayWeaponSwitch();
             GameManager.Instance.ShowMessage($"Equipada: {weaponName}", 1.5f);
             return;
         }
@@ -53,6 +54,7 @@ public class WeaponShopStand : MonoBehaviour
         if (GameManager.Instance.SpendDepositedCoins(coinCost))
         {
             wm.UnlockAndEquip(weaponId);
+            SoundManager.Instance?.PlayBuyWeapon();
             GameManager.Instance.ShowMessage($"¡Comprada y equipada: {weaponName}!", 2.2f);
         }
         else

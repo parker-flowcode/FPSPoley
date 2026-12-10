@@ -1,8 +1,8 @@
 using UnityEngine;
 
 /// <summary>
-/// Proyectil físico con detección continua, efectos de impacto,
-/// color diferenciado (jugador vs enemigo) y limpieza automática.
+/// Proyectil físico con detección continua + barrido SphereCast en FixedUpdate
+/// (evita atravesar enemigos a alta velocidad), efectos de impacto y color por bando.
 /// </summary>
 [RequireComponent(typeof(Rigidbody))]
 public class Bullet : MonoBehaviour
@@ -11,6 +11,9 @@ public class Bullet : MonoBehaviour
     public float vidaUtil = 3f;
     public float damage = 25f;
     public string targetTag = "Enemy";
+    public float sweepRadius = 0.12f;
+
+    [HideInInspector] public Transform shooterRoot;
 
     [Header("Efectos de Impacto (opcionales)")]
     public GameObject impactEffectPrefab;
@@ -26,21 +29,82 @@ public class Bullet : MonoBehaviour
     public Color enemyBulletColor = new Color(1f, 0.2f, 0.2f);
 
     private bool hasImpacted = false;
+    private Vector3 previousPosition;
 
     void Awake()
     {
         Rigidbody rb = GetComponent<Rigidbody>();
         if (rb != null)
         {
-            // Evita que balas rápidas atraviesen paredes o enemigos (tunneling)
             rb.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
+            rb.interpolation = RigidbodyInterpolation.Interpolate;
         }
+        previousPosition = transform.position;
     }
 
     void Start()
     {
+        previousPosition = transform.position;
         ApplyTeamVisuals();
+        CheckPointBlankOverlap();
         Destroy(gameObject, vidaUtil);
+    }
+
+    private void CheckPointBlankOverlap()
+    {
+        if (hasImpacted) return;
+        Collider[] overlaps = Physics.OverlapSphere(transform.position, sweepRadius + 0.08f, ~0, QueryTriggerInteraction.Ignore);
+        foreach (Collider col in overlaps)
+        {
+            if (col == null || col.transform.IsChildOf(transform)) continue;
+            if (shooterRoot != null && col.transform.IsChildOf(shooterRoot)) continue;
+
+            // Solo resolver en Overlap inicial si ya nace dentro de un enemigo/jugador (disparo a quemarropa)
+            if ((targetTag == "Enemy" && col.GetComponentInParent<EnemyHealth>() != null) ||
+                (targetTag == "Player" && col.GetComponentInParent<PlayerHealth>() != null))
+            {
+                HandleImpact(col, transform.position, -transform.forward);
+                return;
+            }
+        }
+    }
+
+    void FixedUpdate()
+    {
+        if (hasImpacted) return;
+
+        Vector3 currentPos = transform.position;
+        Vector3 delta = currentPos - previousPosition;
+        float dist = delta.magnitude;
+
+        if (dist > 0.001f)
+        {
+            RaycastHit[] hits = Physics.SphereCastAll(
+                previousPosition,
+                sweepRadius,
+                delta.normalized,
+                dist,
+                ~0,
+                QueryTriggerInteraction.Ignore
+            );
+
+            if (hits.Length > 0)
+            {
+                System.Array.Sort(hits, (a, b) => a.distance.CompareTo(b.distance));
+                foreach (RaycastHit hit in hits)
+                {
+                    if (hit.collider == null || hit.collider.transform.IsChildOf(transform))
+                        continue;
+                    if (shooterRoot != null && hit.collider.transform.IsChildOf(shooterRoot))
+                        continue;
+
+                    HandleImpact(hit.collider, hit.point, hit.normal);
+                    return;
+                }
+            }
+        }
+
+        previousPosition = currentPos;
     }
 
     private void ApplyTeamVisuals()
@@ -74,13 +138,31 @@ public class Bullet : MonoBehaviour
     void OnCollisionEnter(Collision collision)
     {
         if (hasImpacted) return;
+        if (shooterRoot != null && collision.collider.transform.IsChildOf(shooterRoot))
+            return;
+
+        Vector3 hitPoint = transform.position;
+        Vector3 hitNormal = -transform.forward;
+        if (collision.contactCount > 0)
+        {
+            ContactPoint contact = collision.GetContact(0);
+            hitPoint = contact.point;
+            hitNormal = contact.normal;
+        }
+
+        HandleImpact(collision.collider, hitPoint, hitNormal);
+    }
+
+    private void HandleImpact(Collider hitCollider, Vector3 hitPoint, Vector3 hitNormal)
+    {
+        if (hasImpacted) return;
         hasImpacted = true;
 
         bool hitCharacter = false;
 
         if (targetTag == "Enemy")
         {
-            EnemyHealth enemy = collision.collider.GetComponentInParent<EnemyHealth>();
+            EnemyHealth enemy = hitCollider.GetComponentInParent<EnemyHealth>();
             if (enemy != null)
             {
                 enemy.RecibirDaño(damage);
@@ -89,7 +171,7 @@ public class Bullet : MonoBehaviour
         }
         else if (targetTag == "Player")
         {
-            PlayerHealth player = collision.collider.GetComponentInParent<PlayerHealth>();
+            PlayerHealth player = hitCollider.GetComponentInParent<PlayerHealth>();
             if (player != null)
             {
                 player.RecibirDaño(damage);
@@ -97,35 +179,30 @@ public class Bullet : MonoBehaviour
             }
         }
 
-        SpawnImpactFeedback(collision, hitCharacter);
+        SpawnImpactFeedback(hitPoint, hitNormal, hitCharacter);
         Destroy(gameObject);
     }
 
-    private void SpawnImpactFeedback(Collision collision, bool hitCharacter)
+    private void SpawnImpactFeedback(Vector3 hitPoint, Vector3 hitNormal, bool hitCharacter)
     {
-        Vector3 hitPoint = transform.position;
-        Vector3 hitNormal = -transform.forward;
-
-        if (collision.contactCount > 0)
-        {
-            ContactPoint contact = collision.GetContact(0);
-            hitPoint = contact.point;
-            hitNormal = contact.normal;
-        }
-
         GameObject prefabToSpawn = hitCharacter && enemyImpactEffectPrefab != null
             ? enemyImpactEffectPrefab
             : impactEffectPrefab;
 
         if (prefabToSpawn != null)
         {
-            GameObject fx = Instantiate(prefabToSpawn, hitPoint, Quaternion.LookRotation(hitNormal));
+            Vector3 safeNormal = hitNormal.sqrMagnitude > 0.001f ? hitNormal : -transform.forward;
+            GameObject fx = Instantiate(prefabToSpawn, hitPoint, Quaternion.LookRotation(safeNormal));
             Destroy(fx, impactLifetime);
         }
 
         if (impactSound != null)
         {
             AudioSource.PlayClipAtPoint(impactSound, hitPoint, impactVolume);
+        }
+        else if (!hitCharacter)
+        {
+            SoundManager.Instance?.PlayBulletImpact(hitPoint);
         }
     }
 }

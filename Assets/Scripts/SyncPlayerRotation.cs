@@ -12,6 +12,9 @@ public class SyncPlayerRotation : MonoBehaviour
 
     void Update()
     {
+        if (GameManager.Instance != null && !GameManager.Instance.IsGameplayActive)
+            return;
+
         if (cameraTransform != null)
         {
             float targetRotationY = cameraTransform.eulerAngles.y;

@@ -17,11 +17,17 @@ public class PlayerInteraction : MonoBehaviour
 
     void Update()
     {
+        if (GameManager.Instance != null && !GameManager.Instance.IsGameplayActive)
+        {
+            GameManager.Instance.SetInteractPrompt(string.Empty);
+            return;
+        }
+
         Transform rayOrigin = Camera.main != null ? Camera.main.transform : transform;
         Ray ray = new Ray(rayOrigin.position, rayOrigin.forward);
         Debug.DrawRay(ray.origin, ray.direction * range, Color.red);
 
-        if (Physics.Raycast(ray, out RaycastHit hit, range, interactableLayer))
+        if (Physics.Raycast(ray, out RaycastHit hit, range, interactableLayer, QueryTriggerInteraction.Collide))
         {
             DepositBox box = hit.collider.GetComponentInParent<DepositBox>();
             if (box != null)
@@ -44,6 +50,29 @@ public class PlayerInteraction : MonoBehaviour
                     stand.Interact(weaponManager);
                 return;
             }
+
+            SummitExtractionZone extraction = hit.collider.GetComponentInParent<SummitExtractionZone>();
+            if (extraction != null)
+            {
+                if (GameManager.Instance != null)
+                    GameManager.Instance.SetInteractPrompt(extraction.GetPrompt());
+
+                if (Keyboard.current != null && Keyboard.current.eKey.wasPressedThisFrame)
+                    extraction.Interact();
+                return;
+            }
+        }
+
+        // Si el jugador ya está junto al Helicóptero de la Cima, permitir interacción directa con E
+        if (SummitExtractionZone.ActivePlayerInsideZone != null)
+        {
+            SummitExtractionZone zone = SummitExtractionZone.ActivePlayerInsideZone;
+            if (GameManager.Instance != null)
+                GameManager.Instance.SetInteractPrompt(zone.GetPrompt());
+
+            if (Keyboard.current != null && Keyboard.current.eKey.wasPressedThisFrame)
+                zone.Interact();
+            return;
         }
 
         if (GameManager.Instance != null)

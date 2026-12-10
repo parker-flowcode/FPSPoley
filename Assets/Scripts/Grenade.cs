@@ -1,0 +1,138 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+/// <summary>
+/// Granada explosiva RGD-5 con mecha temporizada, luz parpadeante,
+/// daño en área con atenuación por distancia y empuje físico.
+/// </summary>
+[RequireComponent(typeof(Rigidbody))]
+public class Grenade : MonoBehaviour
+{
+    [Header("Explosión")]
+    public float fuseTime = 2.4f;
+    public float explosionRadius = 8f;
+    public float maxDamage = 135f;
+    [Range(0f, 1f)] public float selfDamageMultiplier = 0.35f;
+    public float explosionForce = 12f;
+
+    [Header("Feedback Visual y Audio")]
+    public GameObject explosionEffectPrefab;
+    public float explosionFxScale = 3.2f;
+    public Light fuseLight;
+    public AudioClip explosionSound;
+    [Range(0f, 1f)] public float explosionVolume = 0.9f;
+
+    private float elapsed = 0f;
+    private bool hasExploded = false;
+
+    void Awake()
+    {
+        Rigidbody rb = GetComponent<Rigidbody>();
+        if (rb != null)
+        {
+            rb.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
+            rb.interpolation = RigidbodyInterpolation.Interpolate;
+        }
+    }
+
+    void Update()
+    {
+        if (hasExploded) return;
+
+        elapsed += Time.deltaTime;
+
+        if (fuseLight != null)
+        {
+            // Parpadeo progresivamente más rápido al acercarse la detonación
+            float progress = Mathf.Clamp01(elapsed / Mathf.Max(0.1f, fuseTime));
+            float freq = Mathf.Lerp(5f, 22f, progress);
+            fuseLight.enabled = Mathf.Sin(elapsed * freq * Mathf.PI) > 0f;
+        }
+
+        if (elapsed >= fuseTime)
+        {
+            Explode();
+        }
+    }
+
+    private void OnCollisionEnter(Collision collision)
+    {
+        if (hasExploded) return;
+        SoundManager.Instance?.PlayGrenadeBounce(transform.position, collision.relativeVelocity.magnitude);
+    }
+
+    public void Explode()
+    {
+        if (hasExploded) return;
+        hasExploded = true;
+
+        Vector3 center = transform.position;
+        Collider[] hits = Physics.OverlapSphere(center, explosionRadius, ~0, QueryTriggerInteraction.Ignore);
+
+        HashSet<EnemyHealth> damagedEnemies = new HashSet<EnemyHealth>();
+        HashSet<PlayerHealth> damagedPlayers = new HashSet<PlayerHealth>();
+        int enemiesHit = 0;
+
+        foreach (Collider col in hits)
+        {
+            Vector3 closest = (col is BoxCollider || col is SphereCollider || col is CapsuleCollider || (col is MeshCollider mc && mc.convex))
+                ? col.ClosestPoint(center)
+                : col.bounds.ClosestPoint(center);
+            float dist = Vector3.Distance(center, closest);
+            float falloff = Mathf.Clamp01(1f - (dist / explosionRadius) * 0.7f);
+            float dmg = maxDamage * falloff;
+
+            EnemyHealth enemy = col.GetComponentInParent<EnemyHealth>();
+            if (enemy != null && damagedEnemies.Add(enemy))
+            {
+                enemy.RecibirDaño(dmg);
+                enemiesHit++;
+            }
+
+            PlayerHealth player = col.GetComponentInParent<PlayerHealth>();
+            if (player != null && damagedPlayers.Add(player))
+            {
+                float selfDmg = dmg * selfDamageMultiplier;
+                if (selfDmg >= 1f)
+                    player.RecibirDaño(selfDmg);
+            }
+
+            Rigidbody rb = col.attachedRigidbody;
+            if (rb != null && !rb.isKinematic && rb.gameObject != gameObject)
+            {
+                rb.AddExplosionForce(explosionForce, center, explosionRadius, 1.2f, ForceMode.Impulse);
+            }
+        }
+
+        if (explosionEffectPrefab != null)
+        {
+            GameObject fx = Instantiate(explosionEffectPrefab, center, Quaternion.identity);
+            fx.transform.localScale = Vector3.one * explosionFxScale;
+            Destroy(fx, 2.5f);
+        }
+
+        SpawnExplosionFlash(center);
+
+        if (explosionSound != null)
+            AudioSource.PlayClipAtPoint(explosionSound, center, explosionVolume);
+        else
+            SoundManager.Instance?.PlayExplosion(center);
+
+        if (enemiesHit > 0 && GameManager.Instance != null)
+            GameManager.Instance.ShowMessage($"¡Granada impactó a {enemiesHit} SWAT!", 1.8f);
+
+        Destroy(gameObject);
+    }
+
+    private void SpawnExplosionFlash(Vector3 pos)
+    {
+        GameObject flashObj = new GameObject("GrenadeExplosionFlash");
+        flashObj.transform.position = pos + Vector3.up * 0.4f;
+        Light flash = flashObj.AddComponent<Light>();
+        flash.type = LightType.Point;
+        flash.color = new Color(1f, 0.55f, 0.15f);
+        flash.intensity = 18f;
+        flash.range = explosionRadius * 1.6f;
+        Destroy(flashObj, 0.22f);
+    }
+}

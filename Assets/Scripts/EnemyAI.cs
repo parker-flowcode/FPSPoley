@@ -3,8 +3,8 @@ using UnityEngine;
 using UnityEngine.AI;
 
 /// <summary>
-/// IA del enemigo armado: patrulla en zona, detección por Raycast, persecución con NavMeshAgent,
-/// combate a distancia con proyectiles y ataque cuerpo a cuerpo por Trigger.
+/// IA del enemigo SWAT: patrulla calmada en su planta, detección estable al pecho del jugador,
+/// histéresis de estados (evita frenazos/arranques bruscos), combate a distancia y cuerpo a cuerpo.
 /// </summary>
 [RequireComponent(typeof(NavMeshAgent))]
 public class EnemyAI : MonoBehaviour
@@ -22,14 +22,19 @@ public class EnemyAI : MonoBehaviour
     public Transform player;
     public Transform eyePoint;
 
+    [Header("Velocidades Suaves")]
+    public float patrolSpeed = 1.65f;
+    public float chaseSpeed = 3.25f;
+    public float speedTransitionRate = 4f;
+
     [Header("Percepción (Raycast)")]
-    public float visionRange = 28f;
-    public float eyeHeightOffset = 1.45f;
+    public float visionRange = 30f;
+    public float eyeHeightOffset = 1.5f;
 
     [Header("Patrulla")]
     public bool enablePatrol = true;
-    public float patrolRadius = 8f;
-    public float patrolWaitTime = 2.5f;
+    public float patrolRadius = 5.5f;
+    public float patrolWaitTime = 3.2f;
 
     [Header("Ataque Cuerpo a Cuerpo (Trigger)")]
     public float contactDamage = 20f;
@@ -37,7 +42,8 @@ public class EnemyAI : MonoBehaviour
 
     [Header("Ataque a Distancia (Arma 3D + Proyectil)")]
     public bool canShoot = true;
-    public float shootRange = 16f;
+    public float shootRange = 17f;
+    public float shootExitBuffer = 3.5f;
     public GameObject bulletPrefab;
     public Transform firePoint;
     public float bulletSpeed = 42f;
@@ -48,36 +54,96 @@ public class EnemyAI : MonoBehaviour
 
     private Vector3 spawnPosition;
     private float patrolTimer = 0f;
+    private float currentPatrolWait = 2.5f;
     private float lastMeleeTime = -999f;
     private float lastShootTime = -999f;
     private float loseSightTimer = 0f;
-    private const float MemoryDuration = 4f;
+    private float timeSinceLostSight = 0f;
+    private float repathTimer = 0f;
+    private float patrolStuckTimer = 0f;
+    private const float MemoryDuration = 4.5f;
+    private const float AttackSightGrace = 0.85f;
+    private EnemyProceduralAnimator proceduralAnimator;
+    private CharacterController playerController;
 
     void Start()
     {
         spawnPosition = transform.position;
+        proceduralAnimator = GetComponent<EnemyProceduralAnimator>();
+        // Empezar a patrullar pronto al iniciar la partida (no quedarse inmóvil varios segundos)
+        currentPatrolWait = Random.Range(0.35f, 1.35f);
 
         if (agent == null)
             agent = GetComponent<NavMeshAgent>();
 
+        if (agent != null)
+        {
+            agent.updatePosition = true;
+            agent.updateRotation = true;
+
+            if (!agent.isOnNavMesh && NavMesh.SamplePosition(transform.position, out NavMeshHit startHit, 6f, NavMesh.AllAreas))
+            {
+                agent.Warp(startHit.position);
+                spawnPosition = startHit.position;
+            }
+
+            agent.acceleration = 5.5f;
+            agent.angularSpeed = 200f;
+            agent.autoBraking = true;
+            agent.speed = patrolSpeed;
+        }
+
+        Rigidbody rb = GetComponent<Rigidbody>();
+        if (rb != null)
+        {
+            rb.isKinematic = true;
+            rb.useGravity = false;
+            // CRÍTICO: Interpolate pelea con NavMeshAgent y causa congelamientos/vibraciones!
+            rb.interpolation = RigidbodyInterpolation.None;
+        }
+
         if (player == null)
         {
-            GameObject playerObj = GameObject.FindGameObjectWithTag("Player");
-            if (playerObj != null)
-                player = playerObj.transform;
+            PlayerController pc = FindFirstObjectByType<PlayerController>();
+            if (pc != null)
+            {
+                player = pc.transform;
+                playerController = pc.GetComponent<CharacterController>();
+            }
+            else
+            {
+                GameObject playerObj = GameObject.FindGameObjectWithTag("Player");
+                if (playerObj != null)
+                {
+                    player = playerObj.transform;
+                    playerController = playerObj.GetComponent<CharacterController>();
+                }
+            }
+        }
+        else
+        {
+            playerController = player.GetComponent<CharacterController>();
         }
 
         if (muzzleLight != null)
             muzzleLight.enabled = false;
     }
 
+    private Vector3 GetPlayerTargetCenter()
+    {
+        if (player == null) return transform.position + transform.forward * 5f;
+        if (playerController != null)
+            return player.TransformPoint(playerController.center) + Vector3.up * 0.15f;
+        return player.position + Vector3.up * 1.0f;
+    }
+
     void Update()
     {
         if (player == null) return;
-        if (GameManager.Instance != null && GameManager.Instance.IsGameOver)
+        if (GameManager.Instance != null && !GameManager.Instance.IsGameplayActive)
         {
-            if (agent != null && agent.isOnNavMesh)
-                agent.ResetPath();
+            if (agent != null && agent.isOnNavMesh && !agent.isStopped)
+                agent.isStopped = true;
             return;
         }
 
@@ -87,14 +153,28 @@ public class EnemyAI : MonoBehaviour
         if (veAlJugador)
         {
             loseSightTimer = MemoryDuration;
-            if (canShoot && distancia <= shootRange)
+            timeSinceLostSight = 0f;
+
+            // Histéresis para no alternar frenéticamente entre Atacar y Perseguir en el borde del rango
+            float effectiveShootRange = currentState == EnemyState.Atacar
+                ? shootRange + shootExitBuffer
+                : shootRange;
+
+            if (canShoot && distancia <= effectiveShootRange)
                 currentState = EnemyState.Atacar;
             else
                 currentState = EnemyState.Perseguir;
         }
         else
         {
-            if (loseSightTimer > 0f)
+            timeSinceLostSight += Time.deltaTime;
+
+            // Mantener estado Atacar un instante si un poste/bordillo tapó la visión un frame
+            if (currentState == EnemyState.Atacar && timeSinceLostSight < AttackSightGrace && distancia <= shootRange + shootExitBuffer)
+            {
+                // Mantener postura de combate mirando hacia el jugador
+            }
+            else if (loseSightTimer > 0f)
             {
                 loseSightTimer -= Time.deltaTime;
                 currentState = EnemyState.Perseguir;
@@ -116,41 +196,39 @@ public class EnemyAI : MonoBehaviour
                 break;
 
             case EnemyState.Atacar:
-                AtacarADistancia();
+                AtacarADistancia(veAlJugador);
                 break;
         }
     }
 
     private bool CanSeePlayer(float distancia)
     {
+        if (distancia >= visionRange) return false;
+
         Vector3 origin = eyePoint != null
             ? eyePoint.position
             : transform.position + Vector3.up * eyeHeightOffset;
-        Vector3 target = player.position;
+        Vector3 target = GetPlayerTargetCenter();
         Vector3 direccion = (target - origin).normalized;
 
-        if (distancia < visionRange)
+        RaycastHit[] hits = Physics.RaycastAll(origin, direccion, visionRange, ~0, QueryTriggerInteraction.Ignore);
+        System.Array.Sort(hits, (a, b) => a.distance.CompareTo(b.distance));
+
+        foreach (RaycastHit hit in hits)
         {
-            RaycastHit[] hits = Physics.RaycastAll(origin, direccion, visionRange, ~0, QueryTriggerInteraction.Ignore);
-            System.Array.Sort(hits, (a, b) => a.distance.CompareTo(b.distance));
+            if (hit.transform.IsChildOf(transform))
+                continue;
 
-            foreach (RaycastHit hit in hits)
+            if (hit.collider.CompareTag("Player") || hit.collider.GetComponentInParent<PlayerController>() != null)
             {
-                if (hit.transform.IsChildOf(transform))
-                    continue;
-
-                if (hit.collider.CompareTag("Player") || hit.collider.GetComponentInParent<PlayerController>() != null)
-                {
-                    Debug.DrawLine(origin, hit.point, Color.green);
-                    return true;
-                }
-
-                Debug.DrawLine(origin, hit.point, Color.red);
-                return false;
+                Debug.DrawLine(origin, hit.point, Color.green);
+                return true;
             }
+
+            Debug.DrawLine(origin, hit.point, Color.red);
+            return false;
         }
 
-        Debug.DrawLine(origin, origin + direccion * Mathf.Min(distancia, visionRange), Color.red);
         return false;
     }
 
@@ -160,17 +238,52 @@ public class EnemyAI : MonoBehaviour
             return;
 
         agent.isStopped = false;
+        // CRÍTICO: stoppingDistance corto al patrullar para que SIEMPRE alcance su destino y elija el siguiente
+        agent.stoppingDistance = 0.25f;
+        agent.speed = Mathf.MoveTowards(agent.speed, patrolSpeed, Time.deltaTime * speedTransitionRate);
 
-        if (!agent.pathPending && agent.remainingDistance <= 0.6f)
+        bool arrived = !agent.pathPending && (!agent.hasPath || agent.remainingDistance <= 0.65f);
+        if (!arrived && agent.hasPath && !agent.pathPending && agent.velocity.sqrMagnitude < 0.02f)
+        {
+            patrolStuckTimer += Time.deltaTime;
+            if (patrolStuckTimer > 2.0f)
+            {
+                patrolStuckTimer = 0f;
+                agent.ResetPath();
+                arrived = true;
+            }
+        }
+        else
+        {
+            patrolStuckTimer = 0f;
+        }
+
+        if (arrived)
         {
             patrolTimer += Time.deltaTime;
-            if (patrolTimer >= patrolWaitTime)
+            if (patrolTimer >= currentPatrolWait)
             {
                 patrolTimer = 0f;
-                Vector3 randomDir = Random.insideUnitSphere * patrolRadius + spawnPosition;
-                if (NavMesh.SamplePosition(randomDir, out NavMeshHit navHit, patrolRadius, NavMesh.AllAreas))
+                currentPatrolWait = Random.Range(patrolWaitTime * 0.75f, patrolWaitTime * 1.35f);
+
+                // Elegir un punto de patrulla alcanzable en el MISMO nivel/planta (sin atascos contra muros)
+                NavMeshPath testPath = new NavMeshPath();
+                for (int attempt = 0; attempt < 8; attempt++)
                 {
-                    agent.SetDestination(navHit.position);
+                    Vector2 rnd = Random.insideUnitCircle * patrolRadius;
+                    if (rnd.sqrMagnitude < 0.01f) rnd = Vector2.right;
+                    if (rnd.magnitude < 1.5f) rnd = rnd.normalized * 2.2f;
+                    Vector3 candidate = spawnPosition + new Vector3(rnd.x, 0f, rnd.y);
+                    if (NavMesh.SamplePosition(candidate, out NavMeshHit navHit, 2.5f, NavMesh.AllAreas))
+                    {
+                        if (Mathf.Abs(navHit.position.y - spawnPosition.y) <= 1.6f &&
+                            agent.CalculatePath(navHit.position, testPath) &&
+                            testPath.status == NavMeshPathStatus.PathComplete)
+                        {
+                            agent.SetPath(testPath);
+                            break;
+                        }
+                    }
                 }
             }
         }
@@ -178,31 +291,56 @@ public class EnemyAI : MonoBehaviour
 
     private void PerseguirJugador()
     {
-        if (agent != null && agent.isOnNavMesh)
+        if (agent == null || !agent.isOnNavMesh) return;
+
+        agent.isStopped = false;
+        agent.stoppingDistance = 1.6f;
+        agent.speed = Mathf.MoveTowards(agent.speed, chaseSpeed, Time.deltaTime * speedTransitionRate);
+
+        // Recalcular ruta cada 0.25s en vez de cada frame para un movimiento estable sin tirones
+        repathTimer -= Time.deltaTime;
+        if (repathTimer <= 0f)
         {
-            agent.isStopped = false;
+            repathTimer = 0.25f;
             agent.SetDestination(player.position);
         }
     }
 
-    private void AtacarADistancia()
+    private void AtacarADistancia(bool hasLineOfSight)
     {
         if (agent != null && agent.isOnNavMesh)
+        {
             agent.isStopped = true;
+            agent.speed = Mathf.MoveTowards(agent.speed, patrolSpeed, Time.deltaTime * speedTransitionRate);
+        }
 
         Vector3 lookDir = player.position - transform.position;
         lookDir.y = 0f;
         if (lookDir.sqrMagnitude > 0.001f)
         {
             Quaternion targetRot = Quaternion.LookRotation(lookDir);
-            transform.rotation = Quaternion.Slerp(transform.rotation, targetRot, Time.deltaTime * 8f);
+            transform.rotation = Quaternion.Slerp(transform.rotation, targetRot, Time.deltaTime * 6.5f);
         }
 
-        if (Time.time - lastShootTime >= fireInterval)
+        if (hasLineOfSight && Time.time - lastShootTime >= fireInterval)
         {
             lastShootTime = Time.time;
             DispararProyectil();
         }
+    }
+
+    public void AlertToPlayer()
+    {
+        if (player == null)
+        {
+            GameObject playerObj = GameObject.FindGameObjectWithTag("Player");
+            if (playerObj != null) player = playerObj.transform;
+        }
+
+        loseSightTimer = Mathf.Max(loseSightTimer, 8f);
+        timeSinceLostSight = 0f;
+        if (currentState == EnemyState.Patrullar)
+            currentState = EnemyState.Perseguir;
     }
 
     private void DispararProyectil()
@@ -212,7 +350,12 @@ public class EnemyAI : MonoBehaviour
         if (muzzleLight != null)
             StartCoroutine(FlashMuzzle());
 
-        Vector3 targetPos = player.position;
+        if (proceduralAnimator != null)
+            proceduralAnimator.TriggerShootRecoil();
+
+        SoundManager.Instance?.PlayEnemyShot(firePoint.position, isSniper: bulletSpeed >= 65f);
+
+        Vector3 targetPos = GetPlayerTargetCenter();
         Vector3 dir = (targetPos - firePoint.position).normalized;
 
         if (aimSpread > 0.01f)
@@ -242,6 +385,7 @@ public class EnemyAI : MonoBehaviour
         {
             bulletScript.damage = bulletDamage;
             bulletScript.targetTag = "Player";
+            bulletScript.shooterRoot = transform.root;
         }
 
         Rigidbody rb = currentBullet.GetComponent<Rigidbody>();
@@ -261,6 +405,7 @@ public class EnemyAI : MonoBehaviour
 
     private void OnTriggerEnter(Collider other)
     {
+        if (GameManager.Instance != null && !GameManager.Instance.IsGameplayActive) return;
         if (Time.time - lastMeleeTime < meleeCooldown) return;
 
         if (other.CompareTag("Player") || other.GetComponentInParent<PlayerController>() != null)

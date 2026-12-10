@@ -32,6 +32,10 @@ public class WeaponManager : MonoBehaviour
         public float spreadAngle = 0f;
         public float bulletSpeed = 80f;
 
+        [Header("Mira / Zoom (Francotirador)")]
+        public bool canZoom = false;
+        public float zoomFov = 18f;
+
         [HideInInspector] public int savedAmmo = -1;
     }
 
@@ -55,7 +59,7 @@ public class WeaponManager : MonoBehaviour
 
     void Update()
     {
-        if (GameManager.Instance != null && GameManager.Instance.IsGameOver)
+        if (GameManager.Instance != null && !GameManager.Instance.IsGameplayActive)
             return;
 
         if (Keyboard.current != null)
@@ -96,6 +100,26 @@ public class WeaponManager : MonoBehaviour
     {
         int idx = weapons.FindIndex(w => w.weaponId == weaponId);
         if (idx >= 0) TryEquipIndex(idx);
+    }
+
+    public bool RefillAllWeaponsAmmo()
+    {
+        bool refilledAny = false;
+        for (int i = 0; i < weapons.Count; i++)
+        {
+            if (!weapons[i].unlocked) continue;
+            if (i == currentIndex && playerShooting != null)
+            {
+                if (playerShooting.RefillCurrentMagazine())
+                    refilledAny = true;
+            }
+            else if (weapons[i].savedAmmo >= 0 && weapons[i].savedAmmo < weapons[i].magazineSize)
+            {
+                weapons[i].savedAmmo = weapons[i].magazineSize;
+                refilledAny = true;
+            }
+        }
+        return refilledAny;
     }
 
     private void TryEquipIndex(int index)
@@ -158,7 +182,9 @@ public class WeaponManager : MonoBehaviour
                 active.spreadAngle,
                 active.bulletSpeed,
                 active.bulletPrefab,
-                active.firePoint
+                active.firePoint,
+                active.canZoom,
+                active.zoomFov
             );
         }
     }
