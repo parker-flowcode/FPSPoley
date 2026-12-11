@@ -492,7 +492,7 @@ NavMeshAgent:
   m_Enabled: 1
   m_AgentTypeID: 0
   m_Radius: 0.45
-  m_Speed: 1.55
+  m_Speed: 1.65
   m_Acceleration: 4.8
   avoidancePriority: 50
   m_AngularSpeed: 180
@@ -561,8 +561,9 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::EnemyHealth
   enemyName: SWAT Comando
-  maxSalud: 110
-  salud: 110
+  isHorrorCreature: 0
+  maxSalud: 130
+  salud: 130
   coinReward: 3
   healthBar: {fileID: 2750028024544606747}
   deathEffectPrefab: {fileID: 3703597162459216476, guid: 9c8fc6fb77f54a34f9c346a5fa83af41, type: 3}
@@ -582,10 +583,10 @@ MonoBehaviour:
   agent: {fileID: 8401121714833222261}
   player: {fileID: 0}
   eyePoint: {fileID: 0}
-  patrolSpeed: 1.55
-  chaseSpeed: 3
+  patrolSpeed: 1.65
+  chaseSpeed: 3.25
   speedTransitionRate: 4
-  visionRange: 34
+  visionRange: 36
   eyeHeightOffset: 1.5
   enablePatrol: 1
   patrolRadius: 4.5
@@ -593,14 +594,14 @@ MonoBehaviour:
   contactDamage: 20
   meleeCooldown: 1.5
   canShoot: 1
-  shootRange: 23
+  shootRange: 25
   shootExitBuffer: 3.5
   bulletPrefab: {fileID: 6552165179068668624, guid: 772735ac28258834882c27dfcad15d67, type: 3}
   firePoint: {fileID: 3659006568973882930}
-  bulletSpeed: 50
-  bulletDamage: 16
-  fireInterval: 1.35
-  aimSpread: 2.2
+  bulletSpeed: 54
+  bulletDamage: 18
+  fireInterval: 1.15
+  aimSpread: 1.9
   muzzleLight: {fileID: 8771650436279401720}
 --- !u!114 &7460701534614694402
 MonoBehaviour:

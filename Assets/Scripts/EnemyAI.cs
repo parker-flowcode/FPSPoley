@@ -61,6 +61,8 @@ public class EnemyAI : MonoBehaviour
     private float timeSinceLostSight = 0f;
     private float repathTimer = 0f;
     private float patrolStuckTimer = 0f;
+    private float lastAlertVoiceTime = -10f;
+    private float hitStaggerTimer = 0f;
     private const float MemoryDuration = 4.5f;
     private const float AttackSightGrace = 0.85f;
     private EnemyProceduralAnimator proceduralAnimator;
@@ -147,6 +149,15 @@ public class EnemyAI : MonoBehaviour
             return;
         }
 
+        if (hitStaggerTimer > 0f)
+        {
+            hitStaggerTimer -= Time.deltaTime;
+            if (agent != null && agent.isOnNavMesh)
+                agent.isStopped = true;
+            return;
+        }
+
+        EnemyState previousState = currentState;
         float distancia = Vector3.Distance(transform.position, player.position);
         bool veAlJugador = CanSeePlayer(distancia);
 
@@ -164,6 +175,12 @@ public class EnemyAI : MonoBehaviour
                 currentState = EnemyState.Atacar;
             else
                 currentState = EnemyState.Perseguir;
+
+            if (previousState == EnemyState.Patrullar && Time.time - lastAlertVoiceTime >= 8f)
+            {
+                lastAlertVoiceTime = Time.time;
+                SoundManager.Instance?.PlaySoldierAlert(transform.position);
+            }
         }
         else
         {
@@ -343,6 +360,11 @@ public class EnemyAI : MonoBehaviour
             currentState = EnemyState.Perseguir;
     }
 
+    public void TriggerHitStagger(float duration)
+    {
+        hitStaggerTimer = Mathf.Max(hitStaggerTimer, duration);
+    }
+
     private void DispararProyectil()
     {
         if (bulletPrefab == null || firePoint == null) return;
@@ -413,7 +435,7 @@ public class EnemyAI : MonoBehaviour
             lastMeleeTime = Time.time;
             PlayerHealth playerHealth = other.GetComponentInParent<PlayerHealth>();
             if (playerHealth != null)
-                playerHealth.RecibirDaño(contactDamage);
+                playerHealth.RecibirDaño(contactDamage, bleedChance: 0.35f, damageSourcePos: transform.position);
         }
     }
 }

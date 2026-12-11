@@ -23,6 +23,7 @@ public class HelicopterRotorAnimator : MonoBehaviour
     private SummitExtractionZone extractionZone;
     private float currentMainSpeed;
     private float currentTailSpeed;
+    private bool takeoffBoost = false;
     private MaterialPropertyBlock propBlock;
     private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
     private static readonly int EmissionColorId = Shader.PropertyToID("_EmissionColor");
@@ -38,17 +39,22 @@ public class HelicopterRotorAnimator : MonoBehaviour
         propBlock = new MaterialPropertyBlock();
     }
 
+    public void SetTakeoffBoost(bool boost)
+    {
+        takeoffBoost = boost;
+    }
+
     void Update()
     {
         float dt = Time.deltaTime;
         if (dt <= 0.0001f) return;
 
-        bool ready = extractionZone != null && extractionZone.isExtractionReady;
+        bool ready = takeoffBoost || (extractionZone != null && extractionZone.isExtractionReady);
 
-        float targetMain = ready ? readyMainSpeed : idleMainSpeed;
-        float targetTail = ready ? readyTailSpeed : idleTailSpeed;
-        currentMainSpeed = Mathf.Lerp(currentMainSpeed, targetMain, dt * spoolAcceleration);
-        currentTailSpeed = Mathf.Lerp(currentTailSpeed, targetTail, dt * spoolAcceleration);
+        float targetMain = takeoffBoost ? 1380f : (ready ? readyMainSpeed : idleMainSpeed);
+        float targetTail = takeoffBoost ? 2100f : (ready ? readyTailSpeed : idleTailSpeed);
+        currentMainSpeed = Mathf.Lerp(currentMainSpeed, targetMain, dt * (takeoffBoost ? 4f : spoolAcceleration));
+        currentTailSpeed = Mathf.Lerp(currentTailSpeed, targetTail, dt * (takeoffBoost ? 4f : spoolAcceleration));
 
         if (mainRotor != null)
             mainRotor.Rotate(Vector3.up, currentMainSpeed * dt, Space.Self);

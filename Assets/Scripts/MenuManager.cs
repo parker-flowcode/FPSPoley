@@ -31,6 +31,7 @@ public class MenuManager : MonoBehaviour
     private TMP_Text endEyebrowText;
     private TMP_Text endTitleText;
     private TMP_Text endSubtitleText;
+    private TMP_Text statCoinGoalValue;
     private TMP_Text statWavesValue;
     private TMP_Text statKillsValue;
     private TMP_Text statBaseCoinsValue;
@@ -43,10 +44,12 @@ public class MenuManager : MonoBehaviour
     private GameObject controlsReturnPanel;
     private bool subscribed = false;
 
-    // Control de volumen maestro en Controles / Pausa
+    // Control de volumen maestro en Controles / Pausa + Selector de Dificultad en Menú Principal
     private Slider volumeSlider;
     private TMP_Text volumeValueText;
     private bool updatingVolumeUI = false;
+    private Image[] difficultyBtnBgs;
+    private TMP_Text difficultyDescText;
 
     private static readonly Color BackdropDark = new Color(0.02f, 0.04f, 0.08f, 0.78f);
     private static readonly Color CardBg = new Color(0.06f, 0.09f, 0.14f, 0.96f);
@@ -141,6 +144,7 @@ public class MenuManager : MonoBehaviour
         {
             case GameManager.GameState.MainMenu:
                 if (mainMenuPanel != null) mainMenuPanel.SetActive(true);
+                RefreshDifficultyUI();
                 break;
 
             case GameManager.GameState.Paused:
@@ -160,6 +164,7 @@ public class MenuManager : MonoBehaviour
 
             case GameManager.GameState.Playing:
             case GameManager.GameState.Tutorial:
+            case GameManager.GameState.Cinematic:
             default:
                 break;
         }
@@ -180,10 +185,13 @@ public class MenuManager : MonoBehaviour
         GameManager gm = GameManager.Instance;
         WaveManager wm = FindFirstObjectByType<WaveManager>();
         string waveInfo = wm != null
-            ? (wm.ExtractionReady ? "Cima despejada" : $"Ronda {wm.CurrentWave}/{wm.TotalWaves}")
+            ? (wm.ExtractionReady
+                ? "Cima despejada"
+                : (wm.IsNightmareWave ? "Modo Pesadilla" : $"Oleada SWAT {wm.CurrentWave}/2"))
             : "En combate";
 
-        pauseSummaryText.text = $"{waveInfo}   |   Bajas SWAT: {gm.kills}   |   Base: {gm.depositedCoins}";
+        string diffLabel = gm.DifficultyDisplayName;
+        pauseSummaryText.text = $"{waveInfo}  |  {diffLabel}  |  Bajas: {gm.kills}  |  Base: {gm.depositedCoins}";
     }
 
     private void PopulateEndScreen(bool isVictory)
@@ -191,6 +199,8 @@ public class MenuManager : MonoBehaviour
         GameManager gm = GameManager.Instance;
         WaveManager wm = FindFirstObjectByType<WaveManager>();
 
+        int targetCoins = gm != null ? gm.targetBaseCoins : 30;
+        int depositedTotal = gm != null ? gm.totalCoinsDeposited : 0;
         int totalWaves = wm != null ? wm.TotalWaves : 3;
         int cleared = gm != null ? gm.wavesCleared : 0;
         int kills = gm != null ? gm.kills : 0;
@@ -209,7 +219,8 @@ public class MenuManager : MonoBehaviour
         if (endEyebrowText != null)
         {
             endEyebrowText.color = accent;
-            endEyebrowText.text = isVictory ? "MISIÓN COMPLETADA" : "MISIÓN FALLIDA";
+            string diff = gm != null ? gm.DifficultyDisplayName.ToUpperInvariant() : "VETERANO";
+            endEyebrowText.text = isVictory ? $"MISIÓN COMPLETADA  |  DIFICULTAD: {diff}" : $"MISIÓN FALLIDA  |  DIFICULTAD: {diff}";
         }
 
         if (endTitleText != null)
@@ -221,10 +232,11 @@ public class MenuManager : MonoBehaviour
         if (endSubtitleText != null)
         {
             endSubtitleText.text = isVictory
-                ? "Has derrotado todas las oleadas SWAT y asegurado el helicóptero de extracción."
+                ? "Has derrotado las 2 oleadas SWAT, sobrevivido al Modo Pesadilla y asegurado el helicóptero de extracción."
                 : "La contrarreloj ha llegado a cero antes de completar la extracción en la cima.";
         }
 
+        if (statCoinGoalValue != null) statCoinGoalValue.text = $"{depositedTotal} / {targetCoins}";
         if (statWavesValue != null) statWavesValue.text = $"{cleared} / {totalWaves}";
         if (statKillsValue != null) statKillsValue.text = $"{kills}";
         if (statBaseCoinsValue != null) statBaseCoinsValue.text = $"{baseCoins}";
@@ -441,48 +453,117 @@ public class MenuManager : MonoBehaviour
     private void BuildMainMenuPanel()
     {
         mainMenuPanel = CreateBackdropPanel(menuRoot.transform, "MainMenuPanel", BackdropDark);
-        RectTransform card = CreateCard(mainMenuPanel.transform, "MainMenuCard", new Vector2(580f, 555f), GoldAccent, out _, out _);
+        RectTransform card = CreateCard(mainMenuPanel.transform, "MainMenuCard", new Vector2(610f, 650f), GoldAccent, out _, out _);
 
-        TMP_Text eyebrow = CreateText(card, "Eyebrow", "OPERACIÓN TÁCTICA 3D", 17f, GoldAccent, TextAlignmentOptions.Center, FontStyles.Bold);
-        PlaceTop(eyebrow.rectTransform, -30f, 26f, 40f);
+        TMP_Text eyebrow = CreateText(card, "Eyebrow", "OPERACIÓN TÁCTICA 3D  |  EDICIÓN FERIA", 17f, GoldAccent, TextAlignmentOptions.Center, FontStyles.Bold);
+        PlaceTop(eyebrow.rectTransform, -26f, 26f, 40f);
 
-        TMP_Text title = CreateText(card, "Title", "FPS POLEY", 56f, Color.white, TextAlignmentOptions.Center, FontStyles.Bold);
-        PlaceTop(title.rectTransform, -62f, 64f, 40f);
+        TMP_Text title = CreateText(card, "Title", "FPS POLEY", 54f, Color.white, TextAlignmentOptions.Center, FontStyles.Bold);
+        PlaceTop(title.rectTransform, -56f, 62f, 40f);
 
-        TMP_Text subtitle = CreateText(card, "Subtitle", "ASALTO VERTICAL A LA CIMA", 20f, new Color(0.68f, 0.84f, 0.98f, 1f), TextAlignmentOptions.Center, FontStyles.Normal);
-        PlaceTop(subtitle.rectTransform, -130f, 30f, 40f);
+        TMP_Text subtitle = CreateText(card, "Subtitle", "ASALTO VERTICAL Y MODO PESADILLA", 19f, new Color(0.68f, 0.84f, 0.98f, 1f), TextAlignmentOptions.Center, FontStyles.Normal);
+        PlaceTop(subtitle.rectTransform, -120f, 28f, 40f);
 
-        CreateDivider(card, -172f, 55f);
+        CreateDivider(card, -156f, 55f);
 
-        float btnY = -205f;
-        float btnH = 56f;
-        float gap = 16f;
+        // Selector de dificultad (Normal / Veterano / Pesadilla)
+        TMP_Text diffHeader = CreateText(card, "DifficultyHeader", "SELECCIONA DIFICULTAD", 15f, new Color(0.75f, 0.82f, 0.90f, 1f), TextAlignmentOptions.Center, FontStyles.Bold);
+        PlaceTop(diffHeader.rectTransform, -168f, 22f, 40f);
+
+        difficultyBtnBgs = new Image[3];
+        string[] diffLabels = { "NORMAL", "VETERANO", "PESADILLA" };
+        float diffBtnW = 146f;
+        float diffGap = 12f;
+        float startX = -(diffBtnW + diffGap);
+        for (int i = 0; i < 3; i++)
+        {
+            int idx = i;
+            Button dBtn = CreateMenuButton(card, $"DiffBtn_{diffLabels[i]}", diffLabels[i], SlateBtn, 16f);
+            RectTransform dRt = dBtn.GetComponent<RectTransform>();
+            dRt.anchorMin = new Vector2(0.5f, 1f);
+            dRt.anchorMax = new Vector2(0.5f, 1f);
+            dRt.pivot = new Vector2(0.5f, 1f);
+            dRt.anchoredPosition = new Vector2(startX + i * (diffBtnW + diffGap), -194f);
+            dRt.sizeDelta = new Vector2(diffBtnW, 40f);
+            difficultyBtnBgs[i] = dBtn.GetComponent<Image>();
+            dBtn.onClick.AddListener(() => OnDifficultySelected((GameManager.DifficultyLevel)idx));
+        }
+
+        difficultyDescText = CreateText(card, "DifficultyDesc", "", 15f, GoldAccent, TextAlignmentOptions.Center, FontStyles.Normal);
+        PlaceTop(difficultyDescText.rectTransform, -240f, 24f, 36f);
+        RefreshDifficultyUI();
+
+        float btnY = -282f;
+        float btnH = 54f;
+        float gap = 14f;
 
         Button playBtn = CreateMenuButton(card, "PlayButton", "JUGAR", EmeraldBtn, 24f);
-        PlaceCenteredButton(playBtn.GetComponent<RectTransform>(), btnY, 420f, btnH);
+        PlaceCenteredButton(playBtn.GetComponent<RectTransform>(), btnY, 440f, btnH);
         playBtn.onClick.AddListener(OnPlayClicked);
 
         Button tutBtn = CreateMenuButton(card, "TutorialButton", "TUTORIAL INTERACTIVO", BlueBtn, 21f);
-        PlaceCenteredButton(tutBtn.GetComponent<RectTransform>(), btnY - (btnH + gap), 420f, btnH);
+        PlaceCenteredButton(tutBtn.GetComponent<RectTransform>(), btnY - (btnH + gap), 440f, btnH);
         tutBtn.onClick.AddListener(OnTutorialFromMainMenuClicked);
 
         Button ctrlBtn = CreateMenuButton(card, "ControlsButton", "CONTROLES Y AUDIO", SlateBtn, 21f);
-        PlaceCenteredButton(ctrlBtn.GetComponent<RectTransform>(), btnY - (btnH + gap) * 2f, 420f, btnH);
+        PlaceCenteredButton(ctrlBtn.GetComponent<RectTransform>(), btnY - (btnH + gap) * 2f, 440f, btnH);
         ctrlBtn.onClick.AddListener(() => OpenControlsPanel(mainMenuPanel));
 
         Button quitBtn = CreateMenuButton(card, "QuitButton", "SALIR", DangerBtn, 21f);
-        PlaceCenteredButton(quitBtn.GetComponent<RectTransform>(), btnY - (btnH + gap) * 3f, 420f, btnH);
+        PlaceCenteredButton(quitBtn.GetComponent<RectTransform>(), btnY - (btnH + gap) * 3f, 440f, btnH);
         quitBtn.onClick.AddListener(OnQuitClicked);
 
-        TMP_Text tip = CreateText(card, "FooterTip", "Guarda monedas en el Refugio [E] y mejora tu arsenal para conquistar la cima.",
-            16f, new Color(0.66f, 0.72f, 0.80f, 1f), TextAlignmentOptions.Center, FontStyles.Normal);
+        TMP_Text tip = CreateText(card, "FooterTip", "Guarda monedas en el Refugio [E], usa Vendas [H] si sangras y domina el Cuchillo [V/6].",
+            15f, new Color(0.66f, 0.72f, 0.80f, 1f), TextAlignmentOptions.Center, FontStyles.Normal);
         tip.textWrappingMode = TextWrappingModes.Normal;
         RectTransform tipRt = tip.rectTransform;
         tipRt.anchorMin = new Vector2(0f, 0f);
         tipRt.anchorMax = new Vector2(1f, 0f);
         tipRt.pivot = new Vector2(0.5f, 0f);
-        tipRt.anchoredPosition = new Vector2(0f, 20f);
-        tipRt.sizeDelta = new Vector2(-70f, 44f);
+        tipRt.anchoredPosition = new Vector2(0f, 18f);
+        tipRt.sizeDelta = new Vector2(-70f, 40f);
+    }
+
+    private void OnDifficultySelected(GameManager.DifficultyLevel level)
+    {
+        SoundManager.Instance?.PlayUIClick(level == GameManager.DifficultyLevel.Pesadilla ? 0.86f : 1.05f);
+        if (GameManager.Instance != null)
+            GameManager.Instance.SetDifficulty(level);
+        RefreshDifficultyUI();
+    }
+
+    private void RefreshDifficultyUI()
+    {
+        if (difficultyBtnBgs == null || difficultyBtnBgs.Length < 3) return;
+        GameManager.DifficultyLevel current = GameManager.Instance != null
+            ? GameManager.Instance.currentDifficulty
+            : GameManager.DifficultyLevel.Veterano;
+
+        Color[] activeColors = { EmeraldBtn, AmberBtn, DangerBtn };
+        for (int i = 0; i < 3; i++)
+        {
+            if (difficultyBtnBgs[i] != null)
+                difficultyBtnBgs[i].color = ((int)current == i) ? activeColors[i] : SlateBtn;
+        }
+
+        if (difficultyDescText != null)
+        {
+            switch (current)
+            {
+                case GameManager.DifficultyLevel.Normal:
+                    difficultyDescText.color = new Color(0.55f, 1f, 0.70f);
+                    difficultyDescText.text = "Normal: +50s extra, menor daño enemigo y menos sangrado (ideal para probar)";
+                    break;
+                case GameManager.DifficultyLevel.Pesadilla:
+                    difficultyDescText.color = new Color(1f, 0.45f, 0.42f);
+                    difficultyDescText.text = "Pesadilla: +32% daño enemigo, sangrado frecuente y criaturas más rápidas";
+                    break;
+                default:
+                    difficultyDescText.color = GoldAccent;
+                    difficultyDescText.text = "Veterano: desafío táctico completo — mejora armas para sobrevivir al final";
+                    break;
+            }
+        }
     }
 
     private void BuildPausePanel()
@@ -540,8 +621,8 @@ public class MenuManager : MonoBehaviour
             "<b>[Shift]</b>       Correr (Sprint)\n" +
             "<b>[Espacio]</b>   Saltar\n" +
             "<b>[Q] / [Ctrl]</b>  Agacharse\n" +
-            "<b>[Clic Izq.]</b>   Disparar\n" +
-            "<b>[Clic Der.]</b>   Mira Telescópica (M107)",
+            "<b>[Clic Izq.]</b>   Disparar (Cabeza x2 / M107 1 tiro)\n" +
+            "<b>[Clic Der.]</b>   Apuntar (todas las armas / Mira M107)",
             20f, SoftText, TextAlignmentOptions.TopLeft, FontStyles.Normal);
         leftCol.lineSpacing = 16f;
         RectTransform lRt = leftCol.rectTransform;
@@ -554,10 +635,10 @@ public class MenuManager : MonoBehaviour
         TMP_Text rightCol = CreateText(card, "RightControls",
             "<color=#FFD166><b>ARMAS, EQUIPO Y MENÚ</b></color>\n\n" +
             "<b>[1 - 5] / Rueda</b>  Cambiar arma\n" +
-            "<b>[R]</b>                 Recargar arma\n" +
-            "<b>[G]</b>                 Lanzar granada RGD-5\n" +
-            "<b>[E]</b>                 Refugio / Armería / Cima\n" +
-            "<b>[Esc] / [P]</b>       Menú de Pausa",
+            "<b>[V] / [6]</b>          Cuchillo táctico\n" +
+            "<b>[H]</b>                 Usar venda (detiene sangrado)\n" +
+            "<b>[R] / [G]</b>          Recargar / Granada RGD-5\n" +
+            "<b>[E] / [Esc]</b>       Interactuar / Pausa",
             20f, SoftText, TextAlignmentOptions.TopLeft, FontStyles.Normal);
         rightCol.lineSpacing = 16f;
         RectTransform rRt = rightCol.rectTransform;
@@ -708,15 +789,16 @@ public class MenuManager : MonoBehaviour
         sbRt.sizeDelta = new Vector2(-84f, 305f);
         statsBox.GetComponent<Image>().color = StatsBoxBg;
 
-        float rowY = -18f;
-        float rowStep = 40f;
-        statWavesValue = CreateStatRow(statsBox.transform, "Oleadas superadas", "0 / 3", rowY);
-        statKillsValue = CreateStatRow(statsBox.transform, "Bajas SWAT", "0", rowY - rowStep);
-        statBaseCoinsValue = CreateStatRow(statsBox.transform, "Monedas guardadas en Base", "0", rowY - rowStep * 2f);
-        statTotalCoinsValue = CreateStatRow(statsBox.transform, "Monedas totales recogidas", "0", rowY - rowStep * 3f);
-        statPlayTimeValue = CreateStatRow(statsBox.transform, "Tiempo de combate", "00:00", rowY - rowStep * 4f);
-        statTimeLeftValue = CreateStatRow(statsBox.transform, "Tiempo restante", "00:00", rowY - rowStep * 5f);
-        statDeathsValue = CreateStatRow(statsBox.transform, "Reapariciones", "0", rowY - rowStep * 6f);
+        float rowY = -14f;
+        float rowStep = 36f;
+        statCoinGoalValue = CreateStatRow(statsBox.transform, "Objetivo monedas en Base", "0 / 30", rowY);
+        statWavesValue = CreateStatRow(statsBox.transform, "Oleadas superadas", "0 / 3", rowY - rowStep);
+        statKillsValue = CreateStatRow(statsBox.transform, "Bajas SWAT", "0", rowY - rowStep * 2f);
+        statBaseCoinsValue = CreateStatRow(statsBox.transform, "Monedas guardadas en Base", "0", rowY - rowStep * 3f);
+        statTotalCoinsValue = CreateStatRow(statsBox.transform, "Monedas totales recogidas", "0", rowY - rowStep * 4f);
+        statPlayTimeValue = CreateStatRow(statsBox.transform, "Tiempo de combate", "00:00", rowY - rowStep * 5f);
+        statTimeLeftValue = CreateStatRow(statsBox.transform, "Tiempo restante", "00:00", rowY - rowStep * 6f);
+        statDeathsValue = CreateStatRow(statsBox.transform, "Reapariciones", "0", rowY - rowStep * 7f);
 
         endRankText = CreateText(card, "RankText", "RANGO TÁCTICO:  A", 22f, GoldAccent, TextAlignmentOptions.Center, FontStyles.Bold);
         PlaceTop(endRankText.rectTransform, -488f, 34f, 40f);

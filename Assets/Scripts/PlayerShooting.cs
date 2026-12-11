@@ -43,10 +43,14 @@ public class PlayerShooting : MonoBehaviour
     public float reloadDropDistance = 0.07f;
     public float reloadTiltAngle = 22f;
 
-    [Header("Mira Telescópica / Zoom (Clic Derecho)")]
-    public bool canZoom = false;
-    public float zoomFov = 18f;
+    [Header("Apuntado ADS y Mira Telescópica (Clic Derecho)")]
+    public bool canZoom = true;
+    public bool useScopeOverlay = false;
+    public float zoomFov = 48f;
     public float zoomLerpSpeed = 12f;
+    [Range(0.1f, 1f)] public float aimSensitivityMultiplier = 0.65f;
+    public Vector3 adsTargetLocalPos = new Vector3(0f, -0.16f, 0.42f);
+    public bool isSniperWeapon = false;
 
     [Header("Feedback Visual y Audio")]
     public ParticleSystem muzzleFlash;
@@ -71,9 +75,16 @@ public class PlayerShooting : MonoBehaviour
     private CharacterController playerController;
     private PlayerController playerMovement;
     private PlayerGrenade playerGrenade;
+    private PlayerKnife playerKnife;
+    private PlayerHealth playerHealth;
     private CinemachineCamera cinemachineCam;
+    private CinemachineInputAxisController[] axisControllers;
+    private float[][] baseAxisGains;
+    private float[][] baseAxisLegacyGains;
     private float normalFov = 60f;
     private bool isZooming = false;
+    private float adsBlend = 0f;
+    private float currentSensitivityMult = 1f;
 
     // Composición unificada de animaciones en primera persona (sway, bob, sprint, desenfunde, retroceso)
     private Vector3 recoilPosOffset = Vector3.zero;
@@ -119,8 +130,11 @@ public class PlayerShooting : MonoBehaviour
         float newBulletSpeed,
         GameObject newBulletPrefab,
         Transform newFirePoint,
-        bool newCanZoom = false,
-        float newZoomFov = 18f)
+        bool newCanZoom = true,
+        float newZoomFov = 48f,
+        bool newUseScopeOverlay = false,
+        float newAimSensitivityMult = 0.65f,
+        bool newIsSniper = false)
     {
         SetZoomState(false, immediateFov: true);
 
@@ -153,6 +167,22 @@ public class PlayerShooting : MonoBehaviour
         bulletSpeed = newBulletSpeed;
         canZoom = newCanZoom;
         zoomFov = newZoomFov;
+        useScopeOverlay = newUseScopeOverlay;
+        aimSensitivityMultiplier = Mathf.Clamp(newAimSensitivityMult, 0.12f, 1f);
+        isSniperWeapon = newIsSniper;
+
+        // Posición ADS centrada exacta (X = 0) según la altura de mira de cada arma para que NUNCA se ponga de lado
+        string lower = (newName ?? "").ToLowerInvariant();
+        if (lower.Contains("m1911"))
+            adsTargetLocalPos = new Vector3(0f, -0.145f, 0.40f);
+        else if (lower.Contains("uzi"))
+            adsTargetLocalPos = new Vector3(0f, -0.165f, 0.40f);
+        else if (lower.Contains("bennelli") || lower.Contains("m4") || lower.Contains("escopeta"))
+            adsTargetLocalPos = new Vector3(0f, -0.140f, 0.42f);
+        else if (lower.Contains("ak"))
+            adsTargetLocalPos = new Vector3(0f, -0.145f, 0.40f);
+        else
+            adsTargetLocalPos = new Vector3(0f, -0.150f, 0.40f);
 
         if (newBulletPrefab != null)
             bulletPrefab = newBulletPrefab;
@@ -185,18 +215,42 @@ public class PlayerShooting : MonoBehaviour
         return true;
     }
 
+    public void ResetStateOnDeath()
+    {
+        if (reloadCoroutine != null)
+        {
+            StopCoroutine(reloadCoroutine);
+            reloadCoroutine = null;
+        }
+        isReloading = false;
+        reloadPosWeight = 0f;
+        fireBufferTimer = 0f;
+        recoilPosOffset = Vector3.zero;
+        recoilEulerOffset = Vector3.zero;
+        SetZoomState(false, immediateFov: true);
+        if (weaponPoseCached && weaponTransform != null)
+        {
+            weaponTransform.localPosition = weaponInitialLocalPos;
+            weaponTransform.localRotation = weaponInitialLocalRot;
+        }
+        UpdateAmmoUI();
+    }
+
     void Start()
     {
         currentAmmo = magazineSize;
         playerController = GetComponentInParent<CharacterController>();
         playerMovement = GetComponentInParent<PlayerController>();
         playerGrenade = GetComponentInParent<PlayerGrenade>();
+        playerKnife = GetComponentInParent<PlayerKnife>();
+        playerHealth = GetComponentInParent<PlayerHealth>();
         cinemachineCam = FindFirstObjectByType<CinemachineCamera>();
         if (cinemachineCam != null)
             normalFov = cinemachineCam.Lens.FieldOfView;
         else if (Camera.main != null)
             normalFov = Camera.main.fieldOfView;
 
+        CacheCameraAxisGains();
         CacheWeaponPose();
 
         if (muzzleLight != null)
@@ -231,9 +285,21 @@ public class PlayerShooting : MonoBehaviour
             UpdateAmmoUI();
         }
 
+        if (playerKnife != null && playerKnife.IsBlockingFirearm)
+        {
+            if (isZooming) SetZoomState(false, immediateFov: false);
+            return;
+        }
+
+        if (playerHealth != null && (playerHealth.IsDead || playerHealth.IsBandaging))
+        {
+            if (isZooming) SetZoomState(false, immediateFov: false);
+            return;
+        }
+
         UpdateWeaponViewAnimation();
 
-        // Zoom con clic derecho (solo armas con mira como M107)
+        // Apuntado ADS con clic derecho en TODAS las armas (y mira telescópica circular en el M107)
         bool wantsZoom = canZoom && !isReloading && Mouse.current != null && Mouse.current.rightButton.isPressed;
         if (wantsZoom != isZooming)
         {
@@ -241,6 +307,7 @@ public class PlayerShooting : MonoBehaviour
             SoundManager.Instance?.PlayScopeToggle(wantsZoom);
         }
         UpdateZoomFov();
+        UpdateAimSensitivity();
 
         if (isReloading)
             return;
@@ -310,6 +377,11 @@ public class PlayerShooting : MonoBehaviour
             else if (GameManager.Instance != null)
                 GameManager.Instance.ShowMessage("Cargador vacío - Pulsa R para recargar", 1.8f);
         }
+    }
+
+    public void RefreshAmmoHUD()
+    {
+        UpdateAmmoUI();
     }
 
     private void UpdateAmmoUI()
@@ -448,14 +520,27 @@ public class PlayerShooting : MonoBehaviour
         Vector3 sprintPos = new Vector3(-0.025f, -0.028f, -0.015f) * sprintBlend;
         Vector3 sprintEuler = new Vector3(8f, -14f, 9f) * sprintBlend;
 
-        // 5. Offset de recarga suave si estamos recargando
+        // 5. Apuntado ADS centrado exacto (X=0, rotación recta 0°, amortiguando sprint/sway/bob para que NUNCA quede de lado!)
+        adsBlend = Mathf.Lerp(adsBlend, (isZooming && !useScopeOverlay) ? 1f : 0f, dt * 13f);
+        float hipFactor = 1f - adsBlend;
+
+        // 6. Offset de recarga suave si estamos recargando
         float safeDrop = Mathf.Min(reloadDropDistance, 0.08f);
         float safeTilt = Mathf.Min(reloadTiltAngle, 25f);
         Vector3 reloadPos = new Vector3(0f, -safeDrop, -0.03f) * reloadPosWeight;
         Vector3 reloadEuler = new Vector3(safeTilt, 0f, -18f) * reloadPosWeight;
 
-        weaponTransform.localPosition = weaponInitialLocalPos + swayPosOffset + bobPos + sprintPos + equipPos + recoilPosOffset + reloadPos;
-        weaponTransform.localRotation = weaponInitialLocalRot * Quaternion.Euler(swayEulerOffset + bobEuler + sprintEuler + equipEuler + recoilEulerOffset + reloadEuler);
+        Vector3 hipBasePos = weaponInitialLocalPos + (swayPosOffset + bobPos + sprintPos) * hipFactor;
+        Vector3 adsBasePos = adsTargetLocalPos + (swayPosOffset + bobPos) * 0.12f;
+        Vector3 composedPos = Vector3.Lerp(hipBasePos, adsBasePos, adsBlend) + equipPos + recoilPosOffset * Mathf.Lerp(1f, 0.55f, adsBlend) + reloadPos;
+
+        Vector3 hipEuler = (swayEulerOffset + bobEuler + sprintEuler) * hipFactor;
+        Vector3 adsEuler = swayEulerOffset * 0.10f;
+        Vector3 composedEuler = Vector3.Lerp(hipEuler, adsEuler, adsBlend) + equipEuler + recoilEulerOffset * Mathf.Lerp(1f, 0.50f, adsBlend) + reloadEuler;
+
+        Quaternion baseRot = Quaternion.Slerp(weaponInitialLocalRot, Quaternion.identity, adsBlend);
+        weaponTransform.localPosition = composedPos;
+        weaponTransform.localRotation = baseRot * Quaternion.Euler(composedEuler);
     }
 
     private IEnumerator FlashMuzzleLight()
@@ -533,7 +618,8 @@ public class PlayerShooting : MonoBehaviour
             EnemyHealth enemigo = hit.transform.GetComponentInParent<EnemyHealth>();
             if (enemigo != null)
             {
-                enemigo.RecibirDaño(damage);
+                bool isHead = enemigo.IsHeadHit(hit.point);
+                enemigo.RecibirDaño(damage, isHead, isSniperWeapon);
             }
         }
     }
@@ -592,13 +678,14 @@ public class PlayerShooting : MonoBehaviour
         Collider[] playerCols = transform.root.GetComponentsInChildren<Collider>();
         Collider[] spawnedBulletCols = new Collider[count];
 
+        float effectiveSpread = isZooming ? spreadAngle * 0.45f : spreadAngle;
         for (int i = 0; i < count; i++)
         {
             Vector3 pelletDir = shootDir;
-            if (spreadAngle > 0.01f)
+            if (effectiveSpread > 0.01f)
             {
-                float spreadX = Random.Range(-spreadAngle, spreadAngle);
-                float spreadY = Random.Range(-spreadAngle, spreadAngle);
+                float spreadX = Random.Range(-effectiveSpread, effectiveSpread);
+                float spreadY = Random.Range(-effectiveSpread, effectiveSpread);
                 pelletDir = (Quaternion.Euler(spreadX, spreadY, 0f) * shootDir).normalized;
             }
 
@@ -629,6 +716,7 @@ public class PlayerShooting : MonoBehaviour
                 bulletScript.damage = damage;
                 bulletScript.targetTag = "Enemy";
                 bulletScript.shooterRoot = transform.root;
+                bulletScript.isSniperBullet = isSniperWeapon;
             }
 
             Rigidbody rb = currentBullet.GetComponent<Rigidbody>();
@@ -643,19 +731,75 @@ public class PlayerShooting : MonoBehaviour
     private void SetZoomState(bool active, bool immediateFov)
     {
         isZooming = active;
+        bool showScope = active && useScopeOverlay;
 
-        // Ocultar el modelo 3D del arma mientras miramos por la mira telescópica
+        // Ocultar el modelo 3D del arma SOLO cuando usamos mira telescópica circular (M107)
         if (weaponTransform != null)
         {
             foreach (Renderer r in weaponTransform.GetComponentsInChildren<Renderer>(true))
-                r.enabled = !active;
+                r.enabled = !showScope;
         }
 
         if (GameManager.Instance != null)
-            GameManager.Instance.SetScopeOverlay(active);
+            GameManager.Instance.SetScopeOverlay(showScope);
 
         if (immediateFov)
+        {
             ApplyCameraFov(active ? zoomFov : normalFov);
+            ApplyCameraSensitivityMultiplier(active ? aimSensitivityMultiplier : 1f);
+        }
+    }
+
+    private void CacheCameraAxisGains()
+    {
+        axisControllers = FindObjectsByType<CinemachineInputAxisController>(FindObjectsSortMode.None);
+        if (axisControllers == null || axisControllers.Length == 0) return;
+
+        baseAxisGains = new float[axisControllers.Length][];
+        baseAxisLegacyGains = new float[axisControllers.Length][];
+        for (int i = 0; i < axisControllers.Length; i++)
+        {
+            var ctrl = axisControllers[i];
+            if (ctrl == null || ctrl.Controllers == null) continue;
+            int n = ctrl.Controllers.Count;
+            baseAxisGains[i] = new float[n];
+            baseAxisLegacyGains[i] = new float[n];
+            for (int j = 0; j < n; j++)
+            {
+                if (ctrl.Controllers[j] == null) continue;
+                baseAxisGains[i][j] = ctrl.Controllers[j].Input.Gain;
+                baseAxisLegacyGains[i][j] = ctrl.Controllers[j].Input.LegacyGain;
+            }
+        }
+    }
+
+    private void UpdateAimSensitivity()
+    {
+        float targetMult = isZooming ? aimSensitivityMultiplier : 1f;
+        if (Mathf.Abs(currentSensitivityMult - targetMult) > 0.003f)
+        {
+            currentSensitivityMult = Mathf.Lerp(currentSensitivityMult, targetMult, Time.deltaTime * zoomLerpSpeed);
+            ApplyCameraSensitivityMultiplier(currentSensitivityMult);
+        }
+    }
+
+    private void ApplyCameraSensitivityMultiplier(float mult)
+    {
+        currentSensitivityMult = mult;
+        if (axisControllers == null || baseAxisGains == null) return;
+
+        for (int i = 0; i < axisControllers.Length; i++)
+        {
+            var ctrl = axisControllers[i];
+            if (ctrl == null || ctrl.Controllers == null || baseAxisGains[i] == null) continue;
+            int n = Mathf.Min(ctrl.Controllers.Count, baseAxisGains[i].Length);
+            for (int j = 0; j < n; j++)
+            {
+                if (ctrl.Controllers[j] == null) continue;
+                ctrl.Controllers[j].Input.Gain = baseAxisGains[i][j] * mult;
+                ctrl.Controllers[j].Input.LegacyGain = baseAxisLegacyGains[i][j] * mult;
+            }
+        }
     }
 
     private void UpdateZoomFov()
@@ -701,5 +845,7 @@ public class PlayerShooting : MonoBehaviour
 
         if (isZooming)
             SetZoomState(false, immediateFov: true);
+        else
+            ApplyCameraSensitivityMultiplier(1f);
     }
 }

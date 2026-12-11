@@ -88,11 +88,11 @@ public class TutorialManager : MonoBehaviour
 
         steps.Add(new TutorialStep
         {
-            title = "OBJETIVO: ASALTO A LA CIMA",
+            title = "MISIÓN: MONEDAS, PESADILLA Y EXTRACCIÓN",
             body =
-                "En la parte superior ves la <color=#7DD3FC><b>ronda actual</b></color> y los <color=#7DD3FC><b>SWAT restantes</b></color>.\n\n" +
-                "- Supera las <b>3 oleadas</b> de enemigos repartidos por el valle, el campamento y la fortaleza.\n" +
-                "- Al despejar la última oleada, sube al <b>Helicóptero de la Cima</b> y pulsa <color=#FFD166><b>[E]</b></color> para conquistar la base.",
+                "Arriba ves la <color=#7DD3FC><b>oleada actual</b></color> y tu <color=#FFD166><b>brújula táctica</b></color> que te guía al enemigo más cercano, el Refugio o el Helicóptero.\n\n" +
+                "- <b>1.</b> Deposita <color=#FFD166><b>30 monedas</b></color> en la Base del Refugio (puedes gastarlas en armas sin perder el progreso).\n" +
+                "- <b>2.</b> Supera las <b>2 oleadas SWAT</b> y sobrevive a la <color=#FF6B6B><b>Ronda Final Pesadilla</b></color> (cielo rojo y Criaturas del Terror) para escapar en el <b>Helicóptero</b> (<color=#FFD166><b>[E]</b></color>).",
             getTargets = () =>
             {
                 GameManager gm = GameManager.Instance;
@@ -133,11 +133,11 @@ public class TutorialManager : MonoBehaviour
 
         steps.Add(new TutorialStep
         {
-            title = "SALUD Y SUMINISTROS",
+            title = "SALUD, SANGRADO Y VENDAS",
             body =
-                "Vigila tu <color=#86EFAC><b>barra de vida (100 HP)</b></color> durante los tiroteos.\n\n" +
-                "- Busca <b>Botiquines</b> (curan salud) y <b>Cajas de Suministros</b> (recargan armas y granadas) por el mapa y las plantas de la fortaleza.\n" +
-                "- Si tu salud llega a 0, reaparecerás automáticamente en el Refugio.",
+                "Vigila tu <color=#86EFAC><b>barra de vida (100 HP)</b></color>. Los impactos pueden provocarte <color=#FF5A5A><b>SANGRADO</b></color> continuo (manchando la pantalla y el suelo).\n\n" +
+                "- Pulsa <color=#FFD166><b>[H]</b></color> para usar una <b>Venda</b>: detiene el sangrado al instante y cura vida.\n" +
+                "- Recoge <b>Botiquines</b> y <b>Cajas de Suministros</b> para reponer salud, munición, granadas y vendas.",
             getTargets = () =>
             {
                 GameManager gm = GameManager.Instance;
@@ -154,12 +154,11 @@ public class TutorialManager : MonoBehaviour
 
         steps.Add(new TutorialStep
         {
-            title = "ARMAS, ZOOM M107 Y GRANADAS",
+            title = "ARMAS, CUCHILLO Y GRANADAS",
             body =
-                "Abajo a la derecha controlas tu <color=#FFD166><b>arma, cargador y granadas</b></color>.\n\n" +
-                "- Cambia de arma con <color=#FFD166><b>[1-5]</b></color> o la <b>Rueda del Ratón</b> y recarga con <color=#FFD166><b>[R]</b></color>.\n" +
-                "- Con el francotirador <b>M107</b>, mantén <color=#FFD166><b>Clic Derecho</b></color> para usar la mira telescópica.\n" +
-                "- Pulsa <color=#FFD166><b>[G]</b></color> para lanzar una <b>granada RGD-5</b> contra grupos de SWAT.",
+                "Tu pistola inicial <b>M1911</b> es limitada: deposita monedas y compra armas más potentes en la Armería.\n\n" +
+                "- Cambia con <color=#FFD166><b>[1-5]</b></color> o <b>Rueda</b>, recarga con <color=#FFD166><b>[R]</b></color> y apunta con <color=#FFD166><b>Clic Derecho</b></color>.\n" +
+                "- Usa el <b>Cuchillo Táctico</b> con <color=#FFD166><b>[V]</b></color> (corte rápido) o <color=#FFD166><b>[6]</b></color> (equipar), y lanza <b>granadas RGD-5</b> con <color=#FFD166><b>[G]</b></color>.",
             getTargets = () =>
             {
                 GameManager gm = GameManager.Instance;

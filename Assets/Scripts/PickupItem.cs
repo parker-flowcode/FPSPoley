@@ -119,16 +119,19 @@ public class PickupItem : MonoBehaviour
             PlayerHealth health = playerObj.GetComponentInParent<PlayerHealth>();
             if (health != null)
             {
-                if (health.Curar(healAmount))
+                bool healed = health.Curar(healAmount, stopBleeding: true);
+                bool addedBandage = health.AddBandages(1);
+                if (healed || addedBandage)
                 {
                     consumed = true;
+                    string extra = addedBandage ? " y +1 Venda" : "";
                     if (GameManager.Instance != null)
-                        GameManager.Instance.ShowMessage($"Botiquín recogido (+{healAmount:0} Vida)", 1.8f);
+                        GameManager.Instance.ShowMessage($"Botiquín recogido (+{healAmount:0} Vida{extra})", 1.9f);
                 }
                 else if (Time.time >= nextFullHintTime && GameManager.Instance != null)
                 {
                     nextFullHintTime = Time.time + 3.5f;
-                    GameManager.Instance.ShowMessage("Salud al máximo (100/100)", 1.2f);
+                    GameManager.Instance.ShowMessage("Salud y vendas al máximo", 1.2f);
                 }
             }
         }
@@ -136,16 +139,19 @@ public class PickupItem : MonoBehaviour
         {
             WeaponManager wm = playerObj.GetComponentInParent<WeaponManager>();
             PlayerGrenade pg = playerObj.GetComponentInParent<PlayerGrenade>();
+            PlayerHealth health = playerObj.GetComponentInParent<PlayerHealth>();
 
             bool ammoRefilled = wm != null && wm.RefillAllWeaponsAmmo();
             bool grenadeAdded = pg != null && pg.AddGrenades(grenadeAmount);
+            bool bandageAdded = health != null && health.AddBandages(1);
 
-            if (ammoRefilled || grenadeAdded)
+            if (ammoRefilled || grenadeAdded || bandageAdded)
             {
                 consumed = true;
+                string extra = bandageAdded ? " +1 Venda" : "";
                 string msg = ammoRefilled && grenadeAdded
-                    ? $"Suministros: munición llena y +{grenadeAmount} granada"
-                    : (grenadeAdded ? $"Suministros: +{grenadeAmount} granada RGD-5" : "Suministros: munición recargada");
+                    ? $"Suministros: munición llena, +{grenadeAmount} granada{extra}"
+                    : (grenadeAdded ? $"Suministros: +{grenadeAmount} granada RGD-5{extra}" : $"Suministros: munición recargada{extra}");
 
                 if (GameManager.Instance != null)
                     GameManager.Instance.ShowMessage(msg, 1.8f);
@@ -153,7 +159,7 @@ public class PickupItem : MonoBehaviour
             else if (Time.time >= nextFullHintTime && GameManager.Instance != null)
             {
                 nextFullHintTime = Time.time + 3.5f;
-                GameManager.Instance.ShowMessage("Munición y granadas al máximo", 1.2f);
+                GameManager.Instance.ShowMessage("Munición, granadas y vendas al máximo", 1.2f);
             }
         }
 

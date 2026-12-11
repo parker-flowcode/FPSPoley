@@ -14,6 +14,7 @@ public class Bullet : MonoBehaviour
     public float sweepRadius = 0.12f;
 
     [HideInInspector] public Transform shooterRoot;
+    [HideInInspector] public bool isSniperBullet = false;
 
     [Header("Efectos de Impacto (opcionales)")]
     public GameObject impactEffectPrefab;
@@ -29,6 +30,7 @@ public class Bullet : MonoBehaviour
     public Color enemyBulletColor = new Color(1f, 0.2f, 0.2f);
 
     private bool hasImpacted = false;
+    private bool playedWhiz = false;
     private Vector3 previousPosition;
 
     void Awake()
@@ -107,6 +109,15 @@ public class Bullet : MonoBehaviour
             }
         }
 
+        if (!playedWhiz && targetTag == "Player" && Camera.main != null)
+        {
+            if ((currentPos - Camera.main.transform.position).sqrMagnitude <= 2.6f * 2.6f)
+            {
+                playedWhiz = true;
+                SoundManager.Instance?.PlayBulletWhiz(currentPos);
+            }
+        }
+
         previousPosition = currentPos;
     }
 
@@ -170,7 +181,9 @@ public class Bullet : MonoBehaviour
             EnemyHealth enemy = hitCollider.GetComponentInParent<EnemyHealth>();
             if (enemy != null)
             {
-                enemy.RecibirDaño(damage);
+                bool isHead = enemy.IsHeadHit(hitPoint);
+                enemy.RecibirDaño(damage, isHead, isSniperBullet);
+                BloodFXManager.EnsureInstance().SpawnBloodBurst(hitPoint, hitNormal, isHead ? 20 : 12, heavy: isHead || isSniperBullet);
                 hitCharacter = true;
             }
         }
@@ -179,7 +192,8 @@ public class Bullet : MonoBehaviour
             PlayerHealth player = hitCollider.GetComponentInParent<PlayerHealth>();
             if (player != null)
             {
-                player.RecibirDaño(damage);
+                Vector3 srcPos = shooterRoot != null ? shooterRoot.position : hitPoint;
+                player.RecibirDaño(damage, bleedChance: 0.30f, damageSourcePos: srcPos);
                 hitCharacter = true;
             }
         }
@@ -205,7 +219,11 @@ public class Bullet : MonoBehaviour
         {
             AudioSource.PlayClipAtPoint(impactSound, hitPoint, impactVolume);
         }
-        else if (!hitCharacter)
+        else if (hitCharacter)
+        {
+            SoundManager.Instance?.PlayFleshImpact(hitPoint);
+        }
+        else
         {
             SoundManager.Instance?.PlayBulletImpact(hitPoint);
         }

@@ -146,7 +146,7 @@ NavMeshAgent:
   m_Enabled: 1
   m_AgentTypeID: 0
   m_Radius: 0.45
-  m_Speed: 1.35
+  m_Speed: 1.45
   m_Acceleration: 4.8
   avoidancePriority: 50
   m_AngularSpeed: 180
@@ -215,8 +215,9 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::EnemyHealth
   enemyName: SWAT Francotirador
-  maxSalud: 90
-  salud: 90
+  isHorrorCreature: 0
+  maxSalud: 105
+  salud: 105
   coinReward: 5
   healthBar: {fileID: 4877593608245692606}
   deathEffectPrefab: {fileID: 3703597162459216476, guid: 9c8fc6fb77f54a34f9c346a5fa83af41, type: 3}
@@ -236,10 +237,10 @@ MonoBehaviour:
   agent: {fileID: 3672067142407269672}
   player: {fileID: 0}
   eyePoint: {fileID: 0}
-  patrolSpeed: 1.35
-  chaseSpeed: 2.5
+  patrolSpeed: 1.45
+  chaseSpeed: 2.7
   speedTransitionRate: 4
-  visionRange: 48
+  visionRange: 50
   eyeHeightOffset: 1.5
   enablePatrol: 1
   patrolRadius: 3.2
@@ -247,14 +248,14 @@ MonoBehaviour:
   contactDamage: 20
   meleeCooldown: 1.5
   canShoot: 1
-  shootRange: 40
+  shootRange: 42
   shootExitBuffer: 3.5
   bulletPrefab: {fileID: 6658846012043739036, guid: 7437081a8ae571b458d4686e1c20389d, type: 3}
   firePoint: {fileID: 2067948161020286667}
-  bulletSpeed: 72
-  bulletDamage: 26
-  fireInterval: 2.3
-  aimSpread: 0.8
+  bulletSpeed: 76
+  bulletDamage: 30
+  fireInterval: 2
+  aimSpread: 0.7
   muzzleLight: {fileID: 7561967959440531553}
 --- !u!114 &2742415507958755668
 MonoBehaviour:

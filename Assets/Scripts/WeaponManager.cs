@@ -32,9 +32,12 @@ public class WeaponManager : MonoBehaviour
         public float spreadAngle = 0f;
         public float bulletSpeed = 80f;
 
-        [Header("Mira / Zoom (Francotirador)")]
-        public bool canZoom = false;
-        public float zoomFov = 18f;
+        [Header("Mira / Apuntado ADS (Clic Derecho)")]
+        public bool canZoom = true;
+        public bool useScopeOverlay = false;
+        public float zoomFov = 48f;
+        public float aimSensitivityMultiplier = 0.65f;
+        public bool isSniper = false;
 
         [HideInInspector] public int savedAmmo = -1;
     }
@@ -43,11 +46,13 @@ public class WeaponManager : MonoBehaviour
     public List<WeaponSlot> weapons = new List<WeaponSlot>();
 
     private int currentIndex = -1;
+    private PlayerKnife playerKnife;
 
     void Start()
     {
         if (playerShooting == null)
             playerShooting = GetComponent<PlayerShooting>();
+        playerKnife = GetComponent<PlayerKnife>();
 
         // Asegurar que la primera arma esté desbloqueada
         if (weapons.Count > 0)
@@ -131,7 +136,12 @@ public class WeaponManager : MonoBehaviour
                 GameManager.Instance.ShowMessage($"{weapons[index].displayName} bloqueada - Cómprala en la Armería", 1.5f);
             return;
         }
-        if (index == currentIndex) return;
+        if (index == currentIndex)
+        {
+            if (playerKnife != null && playerKnife.IsKnifeEquipped)
+                playerKnife.HolsterKnife();
+            return;
+        }
         EquipIndex(index);
     }
 
@@ -153,6 +163,9 @@ public class WeaponManager : MonoBehaviour
 
     private void EquipIndex(int index)
     {
+        if (playerKnife != null && playerKnife.IsKnifeEquipped)
+            playerKnife.HolsterKnife();
+
         if (currentIndex >= 0 && currentIndex < weapons.Count && playerShooting != null)
         {
             weapons[currentIndex].savedAmmo = playerShooting.CurrentAmmo;
@@ -169,6 +182,17 @@ public class WeaponManager : MonoBehaviour
         WeaponSlot active = weapons[currentIndex];
         if (playerShooting != null)
         {
+            // Resolver parámetros ADS / francotirador de forma segura incluso en escenas previas
+            string idLower = (active.weaponId ?? active.displayName ?? "").ToLowerInvariant();
+            bool isSniperWeapon = active.isSniper || idLower.Contains("m107") || idLower.Contains("sniper");
+            bool scopeOverlay = active.useScopeOverlay || isSniperWeapon;
+            float resolvedAimFov = isSniperWeapon
+                ? 18f
+                : (idLower.Contains("ak") ? 40f : (idLower.Contains("uzi") ? 46f : (idLower.Contains("bennelli") || idLower.Contains("m4") ? 50f : 47f)));
+            float resolvedAimSens = isSniperWeapon
+                ? 0.22f
+                : (idLower.Contains("ak") ? 0.55f : 0.65f);
+
             playerShooting.ApplyWeaponStats(
                 active.displayName,
                 active.automatic,
@@ -183,8 +207,11 @@ public class WeaponManager : MonoBehaviour
                 active.bulletSpeed,
                 active.bulletPrefab,
                 active.firePoint,
-                active.canZoom,
-                active.zoomFov
+                newCanZoom: true,
+                newZoomFov: resolvedAimFov,
+                newUseScopeOverlay: scopeOverlay,
+                newAimSensitivityMult: resolvedAimSens,
+                newIsSniper: isSniperWeapon
             );
         }
     }

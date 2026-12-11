@@ -24,8 +24,11 @@ public class SoundManager : MonoBehaviour
     private AudioSource sfx2DSource;
     private AudioSource uiSource;
     private AudioSource ambientSource;
+    private AudioSource nightmareAmbientSource;
+    private AudioSource helicopterSource;
     private AudioSource[] spatialPool;
     private int spatialPoolCursor = 0;
+    private bool nightmareAudioActive = false;
 
     // Clips sintetizados una sola vez al arrancar
     private AudioClip shotPistol;
@@ -44,8 +47,11 @@ public class SoundManager : MonoBehaviour
     private AudioClip explosionClip;
     private AudioClip hitmarkerClip;
     private AudioClip killConfirmClip;
+    private AudioClip headshotHitClip;
+    private AudioClip headshotKillClip;
     private AudioClip bulletImpactClip;
     private AudioClip playerHurtClip;
+    private AudioClip playerDeathClip;
     private AudioClip playerRespawnClip;
     private AudioClip footstepA;
     private AudioClip footstepB;
@@ -62,6 +68,30 @@ public class SoundManager : MonoBehaviour
     private AudioClip gameOverClip;
     private AudioClip uiClickClip;
     private AudioClip valleyWindLoop;
+    private AudioClip c4PlantClip;
+    private AudioClip c4BeepClip;
+    private AudioClip objectiveCompleteClip;
+    private AudioClip helicopterRotorLoop;
+    private AudioClip fleshImpactClip;
+    private AudioClip bulletWhizClip;
+    private AudioClip soldierPainA;
+    private AudioClip soldierPainB;
+    private AudioClip soldierDeathA;
+    private AudioClip soldierDeathB;
+    private AudioClip soldierAlertClip;
+    private AudioClip monsterRoarClip;
+    private AudioClip monsterGrowlClip;
+    private AudioClip monsterAttackClip;
+    private AudioClip monsterPainClip;
+    private AudioClip monsterDeathClip;
+    private AudioClip nightmareTickClip;
+    private AudioClip nightmareSirenClip;
+    private AudioClip nightmareDroneLoop;
+    private AudioClip knifeSlashClip;
+    private AudioClip knifeHitClip;
+    private AudioClip bandageWrapClip;
+    private AudioClip heartbeatClip;
+    private AudioClip monsterEmergeClip;
 
     private bool footstepToggle = false;
 
@@ -110,8 +140,14 @@ public class SoundManager : MonoBehaviour
         if (ambientSource == null) return;
 
         bool gameplay = GameManager.Instance == null || GameManager.Instance.IsGameplayActive;
-        float targetVol = (gameplay ? ambientWindVolume : ambientWindVolume * 0.35f) * masterVolume;
-        ambientSource.volume = Mathf.Lerp(ambientSource.volume, targetVol, Time.unscaledDeltaTime * 4f);
+        float windTarget = (gameplay ? ambientWindVolume : ambientWindVolume * 0.35f) * (nightmareAudioActive ? 0.25f : 1f) * masterVolume;
+        ambientSource.volume = Mathf.Lerp(ambientSource.volume, windTarget, Time.unscaledDeltaTime * 4f);
+
+        if (nightmareAmbientSource != null)
+        {
+            float nmTarget = nightmareAudioActive ? (gameplay ? 0.20f : 0.07f) * masterVolume : 0f;
+            nightmareAmbientSource.volume = Mathf.Lerp(nightmareAmbientSource.volume, nmTarget, Time.unscaledDeltaTime * 2.2f);
+        }
     }
 
     public void SetMasterVolume(float volume)
@@ -160,6 +196,14 @@ public class SoundManager : MonoBehaviour
         ambientSource = CreateChildSource("Ambient_Wind", spatial: false);
         ambientSource.loop = true;
         ambientSource.volume = 0f;
+
+        nightmareAmbientSource = CreateChildSource("Ambient_Nightmare", spatial: false);
+        nightmareAmbientSource.loop = true;
+        nightmareAmbientSource.volume = 0f;
+
+        helicopterSource = CreateChildSource("Helicopter_Takeoff", spatial: false);
+        helicopterSource.loop = true;
+        helicopterSource.volume = 0f;
 
         spatialPool = new AudioSource[SpatialPoolSize];
         for (int i = 0; i < SpatialPoolSize; i++)
@@ -258,9 +302,58 @@ public class SoundManager : MonoBehaviour
             PlayUI(hitmarkerClip, 0.58f, UnityEngine.Random.Range(0.95f, 1.06f));
     }
 
-    public void PlayBulletImpact(Vector3 pos) => Play3D(bulletImpactClip, pos, 0.42f, 0.85f, 1.20f, 36f);
+    public void PlayHeadshotHit() => PlayUI(headshotHitClip, 0.78f, UnityEngine.Random.Range(0.98f, 1.04f));
+    public void PlayHeadshotKill() => PlayUI(headshotKillClip, 0.90f, 1.0f);
+
+    public void PlayBulletImpact(Vector3 pos) => Play3D(bulletImpactClip, pos, 0.52f, 0.85f, 1.22f, 40f);
+    public void PlayFleshImpact(Vector3 pos) => Play3D(fleshImpactClip, pos, 0.65f, 0.88f, 1.14f, 42f);
+    public void PlayBulletWhiz(Vector3 pos) => Play3D(bulletWhizClip, pos, 0.45f, 0.90f, 1.15f, 22f);
+
+    public void PlaySoldierPain(Vector3 pos)
+    {
+        AudioClip clip = UnityEngine.Random.value < 0.5f ? soldierPainA : soldierPainB;
+        Play3D(clip, pos, 0.78f, 0.86f, 1.14f, 55f);
+    }
+
+    public void PlaySoldierDeathScream(Vector3 pos)
+    {
+        AudioClip clip = UnityEngine.Random.value < 0.5f ? soldierDeathA : soldierDeathB;
+        Play3D(clip, pos, 0.88f, 0.86f, 1.12f, 65f);
+    }
+
+    public void PlaySoldierAlert(Vector3 pos) => Play3D(soldierAlertClip, pos, 0.65f, 0.90f, 1.10f, 52f);
+
+    public void PlayMonsterRoar(Vector3 pos) => Play3D(monsterRoarClip, pos, 1.0f, 0.88f, 1.08f, 100f);
+    public void PlayMonsterGrowl(Vector3 pos) => Play3D(monsterGrowlClip, pos, 0.72f, 0.85f, 1.12f, 65f);
+    public void PlayMonsterAttack(Vector3 pos) => Play3D(monsterAttackClip, pos, 0.88f, 0.90f, 1.12f, 48f);
+    public void PlayMonsterPain(Vector3 pos) => Play3D(monsterPainClip, pos, 0.82f, 0.90f, 1.14f, 65f);
+    public void PlayMonsterDeath(Vector3 pos) => Play3D(monsterDeathClip, pos, 0.96f, 0.86f, 1.06f, 85f);
+
+    public void PlayNightmareCountdownTick(int secondsLeft)
+    {
+        float pitch = secondsLeft <= 2 ? 1.18f : 0.96f;
+        PlayUI(nightmareTickClip, 0.82f, pitch);
+    }
+
+    public void PlayNightmareSiren() => PlayUI(nightmareSirenClip, 0.88f, 1.0f);
+
+    public void SetNightmareAmbience(bool active)
+    {
+        nightmareAudioActive = active;
+        if (active && nightmareAmbientSource != null && nightmareDroneLoop != null && !nightmareAmbientSource.isPlaying)
+        {
+            nightmareAmbientSource.clip = nightmareDroneLoop;
+            nightmareAmbientSource.Play();
+        }
+    }
     public void PlayPlayerHurt() => Play2D(playerHurtClip, 0.78f, 0.94f, 1.05f);
+    public void PlayPlayerDeath() => PlayUI(playerDeathClip, 0.92f, 1.0f);
     public void PlayPlayerRespawn() => Play2D(playerRespawnClip, 0.68f, 1.0f, 1.0f);
+    public void PlayKnifeSlash() => Play2D(knifeSlashClip, 0.72f, 0.92f, 1.12f);
+    public void PlayKnifeHit() => Play2D(knifeHitClip, 0.88f, 0.90f, 1.10f);
+    public void PlayBandageWrap() => Play2D(bandageWrapClip, 0.65f, 0.95f, 1.06f);
+    public void PlayBleedingHeartbeat() => Play2D(heartbeatClip, 0.50f, 0.95f, 1.04f);
+    public void PlayMonsterEmerge(Vector3 pos) => Play3D(monsterEmergeClip, pos, 0.96f, 0.88f, 1.08f, 95f);
 
     public void PlayFootstep(bool sprinting, bool crouching)
     {
@@ -290,6 +383,34 @@ public class SoundManager : MonoBehaviour
     public void PlayGameOver() => PlayUI(gameOverClip, 0.78f, 1.0f);
     public void PlayUIClick(float pitch = 1f) => PlayUI(uiClickClip, 0.42f, pitch);
 
+    public void PlayC4Plant() => Play2D(c4PlantClip, 0.78f, 0.98f, 1.02f);
+    public void PlayC4Beep(Vector3 pos, float urgency01) =>
+        Play3D(c4BeepClip, pos, 0.72f, Mathf.Lerp(0.95f, 1.45f, urgency01), Mathf.Lerp(0.98f, 1.48f, urgency01), 42f);
+    public void PlayObjectiveComplete() => PlayUI(objectiveCompleteClip, 0.82f, 1.0f);
+
+    public void StartHelicopterTakeoffSound()
+    {
+        if (helicopterSource == null || helicopterRotorLoop == null) return;
+        helicopterSource.clip = helicopterRotorLoop;
+        helicopterSource.volume = 0.45f * masterVolume;
+        helicopterSource.pitch = 0.85f;
+        if (!helicopterSource.isPlaying)
+            helicopterSource.Play();
+    }
+
+    public void UpdateHelicopterTakeoffSound(float intensity01)
+    {
+        if (helicopterSource == null || !helicopterSource.isPlaying) return;
+        helicopterSource.volume = Mathf.Clamp01(intensity01) * 0.58f * masterVolume;
+        helicopterSource.pitch = Mathf.Lerp(0.85f, 1.28f, Mathf.Clamp01(intensity01));
+    }
+
+    public void StopHelicopterTakeoffSound()
+    {
+        if (helicopterSource != null && helicopterSource.isPlaying)
+            helicopterSource.Stop();
+    }
+
     // ---- Motor de síntesis DSP (44.1 kHz, limpio, sin clipping ni dependencias externas) ----
 
     private void SynthesizeAllClips()
@@ -313,8 +434,11 @@ public class SoundManager : MonoBehaviour
 
         hitmarkerClip = BuildHitmarker(isKill: false);
         killConfirmClip = BuildHitmarker(isKill: true);
+        headshotHitClip = BuildHeadshotSound(isKill: false);
+        headshotKillClip = BuildHeadshotSound(isKill: true);
         bulletImpactClip = BuildBulletImpact();
         playerHurtClip = BuildPlayerHurt();
+        playerDeathClip = BuildPlayerDeath();
         playerRespawnClip = BuildRespawnSweep();
 
         footstepA = BuildFootstep("Footstep_A", 92f, 820f, 301);
@@ -334,6 +458,33 @@ public class SoundManager : MonoBehaviour
         gameOverClip = BuildGameOverChord();
         uiClickClip = BuildUIClick();
         valleyWindLoop = BuildValleyWindLoop(4.0f);
+        c4PlantClip = BuildC4Plant();
+        c4BeepClip = BuildC4Beep();
+        objectiveCompleteClip = BuildExtractionBeacon();
+        helicopterRotorLoop = BuildHelicopterRotorLoop(1.6f);
+
+        fleshImpactClip = BuildFleshImpact();
+        bulletWhizClip = BuildBulletWhiz();
+        soldierPainA = BuildSoldierVocal("SoldierPain_A", 0.24f, 210f, 140f, 620f, 1280f, 501);
+        soldierPainB = BuildSoldierVocal("SoldierPain_B", 0.26f, 185f, 118f, 540f, 1120f, 502);
+        soldierDeathA = BuildSoldierVocal("SoldierDeath_A", 0.58f, 240f, 105f, 700f, 1360f, 503);
+        soldierDeathB = BuildSoldierVocal("SoldierDeath_B", 0.64f, 215f, 92f, 640f, 1220f, 504);
+        soldierAlertClip = BuildSoldierAlert();
+
+        monsterRoarClip = BuildMonsterRoar();
+        monsterGrowlClip = BuildMonsterGrowl();
+        monsterAttackClip = BuildMonsterAttack();
+        monsterPainClip = BuildMonsterPain();
+        monsterDeathClip = BuildMonsterDeath();
+        knifeSlashClip = BuildKnifeSlash();
+        knifeHitClip = BuildKnifeHit();
+        bandageWrapClip = BuildBandageWrap();
+        heartbeatClip = BuildHeartbeat();
+        monsterEmergeClip = BuildMonsterEmerge();
+
+        nightmareTickClip = BuildNightmareTick();
+        nightmareSirenClip = BuildNightmareSiren();
+        nightmareDroneLoop = BuildNightmareDroneLoop(4.0f);
     }
 
     private static AudioClip CreateClip(string name, float[] samples)
@@ -580,6 +731,30 @@ public class SoundManager : MonoBehaviour
         }
         FadeTail(buf, 0.01f);
         return CreateClip(isKill ? "KillConfirm" : "Hitmarker", buf);
+    }
+
+    private static AudioClip BuildHeadshotSound(bool isKill)
+    {
+        float dur = isKill ? 0.34f : 0.14f;
+        int len = Mathf.CeilToInt(dur * SampleRate);
+        float[] buf = new float[len];
+        for (int i = 0; i < len; i++)
+        {
+            float t = (float)i / SampleRate;
+            // "Dink" metálico de casco + timbre limpio agudo de confirmación de headshot
+            float crunch = Mathf.Sin(2f * Mathf.PI * 1950f * t) * Mathf.Exp(-t / 0.014f) * 0.75f;
+            float ring = Mathf.Sin(2f * Mathf.PI * 2637f * t) * Mathf.Exp(-t / 0.055f) * 0.55f;
+            float finish = 0f;
+            if (isKill && t > 0.045f)
+            {
+                float dt = t - 0.045f;
+                finish = (Mathf.Sin(2f * Mathf.PI * 1318.5f * dt) * 0.45f +
+                          Mathf.Sin(2f * Mathf.PI * 2093f * dt) * 0.40f) * Mathf.Exp(-dt / 0.11f);
+            }
+            buf[i] = SoftClip((crunch + ring + finish) * 1.2f);
+        }
+        FadeTail(buf, 0.02f);
+        return CreateClip(isKill ? "HeadshotKill" : "HeadshotHit", buf);
     }
 
     private static AudioClip BuildBulletImpact()
@@ -928,6 +1103,489 @@ public class SoundManager : MonoBehaviour
         }
 
         return CreateClip("ValleyWindLoop", raw);
+    }
+
+    private static AudioClip BuildC4Plant()
+    {
+        int len = Mathf.CeilToInt(0.32f * SampleRate);
+        float[] buf = new float[len];
+        for (int i = 0; i < len; i++)
+        {
+            float t = (float)i / SampleRate;
+            float thud = Mathf.Sin(2f * Mathf.PI * 190f * t) * Mathf.Exp(-t / 0.032f) * 0.65f;
+            float b1 = t > 0.08f && t < 0.14f ? Mathf.Sin(2f * Mathf.PI * 1620f * (t - 0.08f)) * 0.45f : 0f;
+            float b2 = t > 0.17f && t < 0.24f ? Mathf.Sin(2f * Mathf.PI * 2140f * (t - 0.17f)) * 0.50f : 0f;
+            buf[i] = SoftClip(thud + b1 + b2);
+        }
+        FadeTail(buf, 0.02f);
+        return CreateClip("C4Plant", buf);
+    }
+
+    private static AudioClip BuildC4Beep()
+    {
+        int len = Mathf.CeilToInt(0.085f * SampleRate);
+        float[] buf = new float[len];
+        for (int i = 0; i < len; i++)
+        {
+            float t = (float)i / SampleRate;
+            float env = Mathf.Clamp01(t / 0.004f) * Mathf.Exp(-t / 0.035f);
+            buf[i] = (Mathf.Sin(2f * Mathf.PI * 2280f * t) * 0.72f + Mathf.Sin(2f * Mathf.PI * 4560f * t) * 0.20f) * env;
+        }
+        return CreateClip("C4Beep", buf);
+    }
+
+    private static AudioClip BuildHelicopterRotorLoop(float duration)
+    {
+        int len = Mathf.CeilToInt(duration * SampleRate);
+        float[] buf = new float[len];
+        System.Random rng = new System.Random(707);
+        float lp = 0f;
+        float a = 1f - Mathf.Exp(-2f * Mathf.PI * 320f / SampleRate);
+
+        for (int i = 0; i < len; i++)
+        {
+            float t = (float)i / SampleRate;
+            float n = (float)(rng.NextDouble() * 2.0 - 1.0);
+            lp += a * (n - lp);
+
+            // Golpe rítmico de palas (wop-wop-wop a 10 Hz) + turbina grave
+            float chop = 0.35f + 0.65f * Mathf.Pow(0.5f + 0.5f * Mathf.Sin(2f * Mathf.PI * 10f * t), 2.2f);
+            float turbine = Mathf.Sin(2f * Mathf.PI * 92f * t) * 0.24f + Mathf.Sin(2f * Mathf.PI * 184f * t) * 0.10f;
+            buf[i] = SoftClip((lp * 2.4f * chop + turbine) * 0.85f);
+        }
+
+        int fade = Mathf.RoundToInt(0.08f * SampleRate);
+        for (int i = 0; i < fade; i++)
+        {
+            float k = (float)i / fade;
+            int tail = len - fade + i;
+            buf[tail] = Mathf.Lerp(buf[tail], buf[i], k);
+        }
+        return CreateClip("HelicopterRotorLoop", buf);
+    }
+
+    private static AudioClip BuildFleshImpact()
+    {
+        int len = Mathf.CeilToInt(0.11f * SampleRate);
+        float[] buf = new float[len];
+        System.Random rng = new System.Random(510);
+        float lp = 0f;
+        float a = 1f - Mathf.Exp(-2f * Mathf.PI * 680f / SampleRate);
+        for (int i = 0; i < len; i++)
+        {
+            float t = (float)i / SampleRate;
+            float n = (float)(rng.NextDouble() * 2.0 - 1.0);
+            lp += a * (n - lp);
+            float thud = Mathf.Sin(2f * Mathf.PI * Mathf.Lerp(190f, 58f, t / 0.11f) * t) * Mathf.Exp(-t / 0.025f) * 0.95f;
+            float wet = lp * Mathf.Exp(-t / 0.028f) * 1.15f;
+            buf[i] = SoftClip((thud + wet) * 1.3f);
+        }
+        return CreateClip("FleshImpact", buf);
+    }
+
+    private static AudioClip BuildBulletWhiz()
+    {
+        int len = Mathf.CeilToInt(0.16f * SampleRate);
+        float[] buf = new float[len];
+        System.Random rng = new System.Random(511);
+        float lp = 0f;
+        for (int i = 0; i < len; i++)
+        {
+            float t = (float)i / SampleRate;
+            float k = t / 0.16f;
+            float n = (float)(rng.NextDouble() * 2.0 - 1.0);
+            float cut = Mathf.Lerp(3200f, 750f, k);
+            float a = 1f - Mathf.Exp(-2f * Mathf.PI * cut / SampleRate);
+            lp += a * (n - lp);
+            float doppler = Mathf.Sin(2f * Mathf.PI * Mathf.Lerp(1650f, 460f, k) * t) * 0.25f;
+            float env = Mathf.Sin(Mathf.PI * k);
+            buf[i] = SoftClip((lp * 1.1f + doppler) * env);
+        }
+        return CreateClip("BulletWhiz", buf);
+    }
+
+    private static AudioClip BuildSoldierVocal(string name, float duration, float fStart, float fEnd, float formant1, float formant2, int seed)
+    {
+        int len = Mathf.CeilToInt(duration * SampleRate);
+        float[] buf = new float[len];
+        System.Random rng = new System.Random(seed);
+        float phase = 0f;
+        float lp = 0f;
+        float a = 1f - Mathf.Exp(-2f * Mathf.PI * 1400f / SampleRate);
+
+        for (int i = 0; i < len; i++)
+        {
+            float t = (float)i / SampleRate;
+            float k = t / duration;
+            float n = (float)(rng.NextDouble() * 2.0 - 1.0);
+            lp += a * (n - lp);
+
+            // Frecuencia glotal masculina con ligera vibración ronca + formantes vocales ("¡Agh!" / "¡Argh!")
+            float f0 = Mathf.Lerp(fStart, fEnd, Mathf.Pow(k, 0.7f)) * (1f + 0.04f * Mathf.Sin(2f * Mathf.PI * 26f * t));
+            phase += 2f * Mathf.PI * f0 / SampleRate;
+            float glottal = Mathf.Sin(phase) + 0.55f * Mathf.Sin(phase * 2f) + 0.30f * Mathf.Sin(phase * 3f);
+
+            float v1 = Mathf.Sin(2f * Mathf.PI * formant1 * t) * 0.45f;
+            float v2 = Mathf.Sin(2f * Mathf.PI * formant2 * t) * 0.22f;
+            float env = Mathf.Clamp01(t / 0.018f) * Mathf.Exp(-Mathf.Max(0f, t - duration * 0.22f) / (duration * 0.34f));
+
+            float voice = (glottal * (0.45f + 0.55f * Mathf.Abs(v1 + v2)) + lp * 0.42f) * env;
+            buf[i] = SoftClip(voice * 1.35f) * 0.88f;
+        }
+        FadeTail(buf, 0.03f);
+        return CreateClip(name, buf);
+    }
+
+    private static AudioClip BuildSoldierAlert()
+    {
+        int len = Mathf.CeilToInt(0.28f * SampleRate);
+        float[] buf = new float[len];
+        System.Random rng = new System.Random(515);
+        float lp = 0f;
+        float a = 1f - Mathf.Exp(-2f * Mathf.PI * 2200f / SampleRate);
+        for (int i = 0; i < len; i++)
+        {
+            float t = (float)i / SampleRate;
+            float n = (float)(rng.NextDouble() * 2.0 - 1.0);
+            lp += a * (n - lp);
+            // Chirp corto de radio SWAT + voz breve
+            float radio = t < 0.06f ? Mathf.Sin(2f * Mathf.PI * 1850f * t) * 0.35f : 0f;
+            float grunt = t >= 0.05f ? Mathf.Sin(2f * Mathf.PI * 195f * t) * Mathf.Exp(-(t - 0.05f) / 0.08f) * 0.55f : 0f;
+            float staticBurst = lp * Mathf.Exp(-t / 0.10f) * 0.35f;
+            buf[i] = SoftClip(radio + grunt + staticBurst);
+        }
+        return CreateClip("SoldierAlert", buf);
+    }
+
+    private static AudioClip BuildMonsterRoar()
+    {
+        float dur = 1.25f;
+        int len = Mathf.CeilToInt(dur * SampleRate);
+        float[] buf = new float[len];
+        System.Random rng = new System.Random(601);
+        float lpLow = 0f, lpMid = 0f;
+        float aLow = 1f - Mathf.Exp(-2f * Mathf.PI * 340f / SampleRate);
+        float aMid = 1f - Mathf.Exp(-2f * Mathf.PI * 1150f / SampleRate);
+        float phaseA = 0f, phaseB = 0f;
+
+        for (int i = 0; i < len; i++)
+        {
+            float t = (float)i / SampleRate;
+            float k = t / dur;
+            float n = (float)(rng.NextDouble() * 2.0 - 1.0);
+            lpLow += aLow * (n - lpLow);
+            lpMid += aMid * (n - lpMid);
+
+            float growlFreq = Mathf.Lerp(78f, 38f, k) * (1f + 0.14f * Mathf.Sin(2f * Mathf.PI * 34f * t));
+            float screechFreq = Mathf.Lerp(520f, 240f, k) * (1f + 0.08f * Mathf.Sin(2f * Mathf.PI * 42f * t));
+            phaseA += 2f * Mathf.PI * growlFreq / SampleRate;
+            phaseB += 2f * Mathf.PI * screechFreq / SampleRate;
+
+            float env = Mathf.Clamp01(t / 0.09f) * Mathf.Exp(-Mathf.Max(0f, t - 0.38f) / 0.42f);
+            float sub = (Mathf.Sin(phaseA) + 0.6f * Mathf.Sin(phaseA * 2f)) * 0.85f;
+            float shriek = Mathf.Sin(phaseB) * (0.45f + 0.55f * Mathf.Sin(2f * Mathf.PI * 22f * t)) * 0.50f;
+            float breath = (lpLow * 1.9f + lpMid * 0.9f);
+
+            buf[i] = SoftClip((sub + shriek + breath) * env * 1.65f) * 0.94f;
+        }
+        FadeTail(buf, 0.09f);
+        return CreateClip("MonsterRoar", buf);
+    }
+
+    private static AudioClip BuildMonsterGrowl()
+    {
+        float dur = 0.62f;
+        int len = Mathf.CeilToInt(dur * SampleRate);
+        float[] buf = new float[len];
+        System.Random rng = new System.Random(602);
+        float lp = 0f;
+        float a = 1f - Mathf.Exp(-2f * Mathf.PI * 290f / SampleRate);
+        float phase = 0f;
+        for (int i = 0; i < len; i++)
+        {
+            float t = (float)i / SampleRate;
+            float n = (float)(rng.NextDouble() * 2.0 - 1.0);
+            lp += a * (n - lp);
+            float f = Mathf.Lerp(68f, 44f, t / dur) * (1f + 0.18f * Mathf.Sin(2f * Mathf.PI * 28f * t));
+            phase += 2f * Mathf.PI * f / SampleRate;
+            float env = Mathf.Sin(Mathf.PI * t / dur);
+            buf[i] = SoftClip((Mathf.Sin(phase) * 0.8f + lp * 2.1f) * env * 1.4f);
+        }
+        return CreateClip("MonsterGrowl", buf);
+    }
+
+    private static AudioClip BuildMonsterAttack()
+    {
+        float dur = 0.34f;
+        int len = Mathf.CeilToInt(dur * SampleRate);
+        float[] buf = new float[len];
+        System.Random rng = new System.Random(603);
+        float lp = 0f;
+        float a = 1f - Mathf.Exp(-2f * Mathf.PI * 1600f / SampleRate);
+        for (int i = 0; i < len; i++)
+        {
+            float t = (float)i / SampleRate;
+            float n = (float)(rng.NextDouble() * 2.0 - 1.0);
+            lp += a * (n - lp);
+            float slash = lp * Mathf.Exp(-t / 0.065f) * 1.35f;
+            float snarl = Mathf.Sin(2f * Mathf.PI * Mathf.Lerp(260f, 95f, t / dur) * t) * Mathf.Exp(-t / 0.12f) * 0.85f;
+            buf[i] = SoftClip((slash + snarl) * 1.45f);
+        }
+        return CreateClip("MonsterAttack", buf);
+    }
+
+    private static AudioClip BuildMonsterPain()
+    {
+        float dur = 0.36f;
+        int len = Mathf.CeilToInt(dur * SampleRate);
+        float[] buf = new float[len];
+        System.Random rng = new System.Random(604);
+        float lp = 0f;
+        float a = 1f - Mathf.Exp(-2f * Mathf.PI * 1900f / SampleRate);
+        float phase = 0f;
+        for (int i = 0; i < len; i++)
+        {
+            float t = (float)i / SampleRate;
+            float n = (float)(rng.NextDouble() * 2.0 - 1.0);
+            lp += a * (n - lp);
+            float f = Mathf.Lerp(640f, 320f, t / dur) * (1f + 0.12f * Mathf.Sin(2f * Mathf.PI * 48f * t));
+            phase += 2f * Mathf.PI * f / SampleRate;
+            float env = Mathf.Clamp01(t / 0.015f) * Mathf.Exp(-t / 0.14f);
+            buf[i] = SoftClip((Mathf.Sin(phase) * 0.75f + lp * 0.85f) * env * 1.4f);
+        }
+        return CreateClip("MonsterPain", buf);
+    }
+
+    private static AudioClip BuildMonsterDeath()
+    {
+        float dur = 1.15f;
+        int len = Mathf.CeilToInt(dur * SampleRate);
+        float[] buf = new float[len];
+        System.Random rng = new System.Random(605);
+        float lp = 0f;
+        float a = 1f - Mathf.Exp(-2f * Mathf.PI * 750f / SampleRate);
+        float phase = 0f;
+        for (int i = 0; i < len; i++)
+        {
+            float t = (float)i / SampleRate;
+            float k = t / dur;
+            float n = (float)(rng.NextDouble() * 2.0 - 1.0);
+            lp += a * (n - lp);
+            float f = Mathf.Lerp(420f, 42f, Mathf.Pow(k, 0.75f)) * (1f + 0.10f * Mathf.Sin(2f * Mathf.PI * 30f * t));
+            phase += 2f * Mathf.PI * f / SampleRate;
+            float env = Mathf.Clamp01(t / 0.04f) * Mathf.Exp(-Mathf.Max(0f, t - 0.25f) / 0.42f);
+            buf[i] = SoftClip((Mathf.Sin(phase) * 0.85f + lp * 1.5f) * env * 1.45f);
+        }
+        FadeTail(buf, 0.10f);
+        return CreateClip("MonsterDeath", buf);
+    }
+
+    private static AudioClip BuildNightmareTick()
+    {
+        int len = Mathf.CeilToInt(0.32f * SampleRate);
+        float[] buf = new float[len];
+        for (int i = 0; i < len; i++)
+        {
+            float t = (float)i / SampleRate;
+            float boom = Mathf.Sin(2f * Mathf.PI * Mathf.Lerp(110f, 44f, t / 0.32f) * t) * Mathf.Exp(-t / 0.12f) * 0.95f;
+            float bell = Mathf.Sin(2f * Mathf.PI * 466.16f * t) * Mathf.Exp(-t / 0.07f) * 0.35f;
+            buf[i] = SoftClip((boom + bell) * 1.3f);
+        }
+        return CreateClip("NightmareTick", buf);
+    }
+
+    private static AudioClip BuildNightmareSiren()
+    {
+        float dur = 2.0f;
+        int len = Mathf.CeilToInt(dur * SampleRate);
+        float[] buf = new float[len];
+        float p1 = 0f, p2 = 0f;
+        for (int i = 0; i < len; i++)
+        {
+            float t = (float)i / SampleRate;
+            float k = t / dur;
+            // Cuerno/sirena apocalíptica con intervalo tritono inquietante
+            float f1 = Mathf.Lerp(110f, 92.5f, k);
+            float f2 = f1 * 1.414f;
+            p1 += 2f * Mathf.PI * f1 / SampleRate;
+            p2 += 2f * Mathf.PI * f2 / SampleRate;
+            float env = Mathf.Clamp01(t / 0.25f) * Mathf.Exp(-Mathf.Max(0f, t - 0.9f) / 0.55f);
+            float brass = (Mathf.Sin(p1) + 0.5f * Mathf.Sin(p1 * 2f) + 0.45f * Mathf.Sin(p2)) * 0.55f;
+            buf[i] = SoftClip(brass * env * 1.55f) * 0.90f;
+        }
+        FadeTail(buf, 0.15f);
+        return CreateClip("NightmareSiren", buf);
+    }
+
+    private static AudioClip BuildNightmareDroneLoop(float duration)
+    {
+        int len = Mathf.CeilToInt(duration * SampleRate);
+        float[] buf = new float[len];
+        System.Random rng = new System.Random(666);
+        float lp = 0f;
+        float a = 1f - Mathf.Exp(-2f * Mathf.PI * 165f / SampleRate);
+        for (int i = 0; i < len; i++)
+        {
+            float t = (float)i / SampleRate;
+            float n = (float)(rng.NextDouble() * 2.0 - 1.0);
+            lp += a * (n - lp);
+            float pulse = 0.65f + 0.35f * Mathf.Sin(2f * Mathf.PI * (t / duration) * 2f);
+            float sub = Mathf.Sin(2f * Mathf.PI * 46f * t) * 0.45f + Mathf.Sin(2f * Mathf.PI * 69f * t) * 0.20f;
+            buf[i] = SoftClip((sub + lp * 2.2f) * pulse * 0.85f);
+        }
+        int fade = Mathf.RoundToInt(0.25f * SampleRate);
+        for (int i = 0; i < fade; i++)
+        {
+            float k = (float)i / fade;
+            int tail = len - fade + i;
+            buf[tail] = Mathf.Lerp(buf[tail], buf[i], k);
+        }
+        return CreateClip("NightmareDroneLoop", buf);
+    }
+
+    private static AudioClip BuildPlayerDeath()
+    {
+        float duration = 1.45f;
+        int len = Mathf.RoundToInt(duration * SampleRate);
+        float[] buf = new float[len];
+        System.Random rng = new System.Random(777);
+        float lp = 0f;
+        float lpA = 1f - Mathf.Exp(-2f * Mathf.PI * 240f / SampleRate);
+
+        for (int i = 0; i < len; i++)
+        {
+            float t = (float)i / SampleRate;
+            float n = (float)(rng.NextDouble() * 2.0 - 1.0);
+            lp += lpA * (n - lp);
+
+            // Golpe pesado inicial al caer + latido apagado + pitido sutil de aturdimiento
+            float thudEnv = Mathf.Exp(-t * 8.5f);
+            float thudFreq = Mathf.Lerp(115f, 34f, Mathf.Clamp01(t / 0.28f));
+            float thud = Mathf.Sin(2f * Mathf.PI * thudFreq * t) * thudEnv * 0.95f + lp * thudEnv * 0.65f;
+
+            // Segundo golpe seco al impactar contra el suelo (~0.48s)
+            float floorHit = 0f;
+            if (t >= 0.44f)
+            {
+                float ft = t - 0.44f;
+                floorHit = (Mathf.Sin(2f * Mathf.PI * 52f * ft) * 0.65f + lp * 0.9f) * Mathf.Exp(-ft * 11f);
+            }
+
+            // Latido grave ralentizado + eco dramático descendente
+            float beat1 = Mathf.Exp(-Mathf.Pow((t - 0.72f) / 0.055f, 2f)) * Mathf.Sin(2f * Mathf.PI * 48f * t) * 0.42f;
+            float beat2 = Mathf.Exp(-Mathf.Pow((t - 1.08f) / 0.065f, 2f)) * Mathf.Sin(2f * Mathf.PI * 44f * t) * 0.30f;
+            float ringEnv = Mathf.Clamp01(t / 0.12f) * Mathf.Exp(-t * 2.1f);
+            float earRing = Mathf.Sin(2f * Mathf.PI * 1680f * t) * ringEnv * 0.07f;
+
+            buf[i] = SoftClip((thud + floorHit + beat1 + beat2 + earRing) * 0.92f);
+        }
+        FadeTail(buf, 0.25f);
+        return CreateClip("PlayerDeath", buf);
+    }
+
+    private static AudioClip BuildKnifeSlash()
+    {
+        float duration = 0.22f;
+        int len = Mathf.RoundToInt(duration * SampleRate);
+        float[] buf = new float[len];
+        System.Random rng = new System.Random(811);
+        float lp = 0f;
+        float prev = 0f;
+        for (int i = 0; i < len; i++)
+        {
+            float t = (float)i / SampleRate;
+            float n = (float)(rng.NextDouble() * 2.0 - 1.0);
+            float cutoff = Mathf.Lerp(900f, 4400f, Mathf.Sin(Mathf.Clamp01(t / duration) * Mathf.PI));
+            float a = 1f - Mathf.Exp(-2f * Mathf.PI * cutoff / SampleRate);
+            lp += a * (n - lp);
+            float hp = lp - prev * 0.65f;
+            prev = lp;
+            float env = Mathf.Sin(Mathf.Clamp01(t / duration) * Mathf.PI) * Mathf.Exp(-t * 3.5f);
+            float ring = Mathf.Sin(2f * Mathf.PI * Mathf.Lerp(3200f, 1850f, t / duration) * t) * 0.14f * env;
+            buf[i] = SoftClip((hp * 1.4f * env + ring) * 0.88f);
+        }
+        return CreateClip("KnifeSlash", buf);
+    }
+
+    private static AudioClip BuildKnifeHit()
+    {
+        float duration = 0.20f;
+        int len = Mathf.RoundToInt(duration * SampleRate);
+        float[] buf = new float[len];
+        System.Random rng = new System.Random(812);
+        float lp = 0f;
+        float a = 1f - Mathf.Exp(-2f * Mathf.PI * 1650f / SampleRate);
+        for (int i = 0; i < len; i++)
+        {
+            float t = (float)i / SampleRate;
+            float n = (float)(rng.NextDouble() * 2.0 - 1.0);
+            lp += a * (n - lp);
+            float env = Mathf.Exp(-t * 22f);
+            float punch = Mathf.Sin(2f * Mathf.PI * Mathf.Lerp(260f, 70f, Mathf.Clamp01(t / 0.08f)) * t) * 0.72f * env;
+            float slice = lp * 1.35f * Mathf.Exp(-t * 16f);
+            buf[i] = SoftClip((punch + slice) * 0.95f);
+        }
+        return CreateClip("KnifeHit", buf);
+    }
+
+    private static AudioClip BuildBandageWrap()
+    {
+        float duration = 0.42f;
+        int len = Mathf.RoundToInt(duration * SampleRate);
+        float[] buf = new float[len];
+        System.Random rng = new System.Random(813);
+        float lp = 0f;
+        float prev = 0f;
+        float a = 1f - Mathf.Exp(-2f * Mathf.PI * 1900f / SampleRate);
+        for (int i = 0; i < len; i++)
+        {
+            float t = (float)i / SampleRate;
+            float n = (float)(rng.NextDouble() * 2.0 - 1.0);
+            lp += a * (n - lp);
+            float bp = lp - prev * 0.82f;
+            prev = lp;
+            float env = Mathf.Sin(Mathf.Clamp01(t / duration) * Mathf.PI);
+            float rip = 0.65f + 0.35f * Mathf.Sin(2f * Mathf.PI * 14f * t);
+            buf[i] = SoftClip(bp * 1.8f * env * rip * 0.75f);
+        }
+        return CreateClip("BandageWrap", buf);
+    }
+
+    private static AudioClip BuildHeartbeat()
+    {
+        float duration = 0.55f;
+        int len = Mathf.RoundToInt(duration * SampleRate);
+        float[] buf = new float[len];
+        for (int i = 0; i < len; i++)
+        {
+            float t = (float)i / SampleRate;
+            float lub = Mathf.Exp(-Mathf.Pow((t - 0.09f) / 0.036f, 2f)) * Mathf.Sin(2f * Mathf.PI * 52f * t) * 0.85f;
+            float dub = Mathf.Exp(-Mathf.Pow((t - 0.28f) / 0.042f, 2f)) * Mathf.Sin(2f * Mathf.PI * 44f * t) * 0.65f;
+            buf[i] = SoftClip(lub + dub);
+        }
+        return CreateClip("BleedingHeartbeat", buf);
+    }
+
+    private static AudioClip BuildMonsterEmerge()
+    {
+        float duration = 1.35f;
+        int len = Mathf.RoundToInt(duration * SampleRate);
+        float[] buf = new float[len];
+        System.Random rng = new System.Random(814);
+        float lp = 0f;
+        float a = 1f - Mathf.Exp(-2f * Mathf.PI * 380f / SampleRate);
+        for (int i = 0; i < len; i++)
+        {
+            float t = (float)i / SampleRate;
+            float n = (float)(rng.NextDouble() * 2.0 - 1.0);
+            lp += a * (n - lp);
+            float env = Mathf.Clamp01(t / 0.14f) * Mathf.Exp(-t * 1.45f);
+            float rumble = Mathf.Sin(2f * Mathf.PI * Mathf.Lerp(78f, 36f, t / duration) * t) * 0.72f;
+            float crack = Mathf.Exp(-Mathf.Pow((t - 0.18f) / 0.07f, 2f)) * n * 0.85f;
+            buf[i] = SoftClip((rumble + lp * 2.1f + crack) * env * 0.95f);
+        }
+        FadeTail(buf, 0.25f);
+        return CreateClip("MonsterEmerge", buf);
     }
 
     private static void FadeTail(float[] buf, float fadeSeconds)

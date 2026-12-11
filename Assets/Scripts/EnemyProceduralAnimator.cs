@@ -3,10 +3,12 @@ using UnityEngine;
 using UnityEngine.AI;
 
 /// <summary>
-/// Animación procedural limpia sobre el esqueleto Rigify/Humanoid del SWAT:
+/// Animación procedural avanzada sobre el esqueleto Rigify/Humanoid del SWAT:
 /// - Nunca modifica Hips.localPosition (el Root del FBX tiene escala 100x y rotación -90°!).
-/// - Usa el desplazamiento real en mundo para mover piernas con cadencia natural.
-/// - Sujeta el arma a dos manos, apunta hacia el jugador y aplica retroceso al disparar.
+/// - Caminar/correr con cadencia natural, apuntado a dos manos y retroceso al disparar.
+/// - Reacciones expresivas al recibir impactos (sacudida de torso/cabeza/hombros y golpe seco en headshot).
+/// - Animación articulada completa de muerte (rodillas ceden, cabeza se echa atrás, brazos caen flácidos,
+///   arma cae rodando al suelo y el cuerpo se desploma de forma natural antes de desaparecer).
 /// </summary>
 [DefaultExecutionOrder(50)]
 public class EnemyProceduralAnimator : MonoBehaviour
@@ -56,8 +58,29 @@ public class EnemyProceduralAnimator : MonoBehaviour
     private float smoothedSpeed = 0f;
     private float aimWeight = 0f;
     private float recoilKick = 0f;
+    private float hitFlinch = 0f;
+    private bool hitWasHeadshot = false;
+    private float hitSideSign = 1f;
     private float idleOffset;
     private bool initialized = false;
+
+    // Estado de animación articulada de muerte (0 traspasos de suelo ni muros!)
+    private bool isDying = false;
+    private float deathElapsed = 0f;
+    private bool deathByHeadshot = false;
+    private float deathSideSign = 1f;
+    private Quaternion deathStartRootRot;
+    private Quaternion deathTargetRootRot;
+    private Vector3 deathStartRootPos;
+    private Vector3 deathSlideOffset;
+    private Vector3 deathInitialScale = Vector3.one;
+    private Vector3 deathDropWeaponStartPos;
+    private Quaternion deathDropWeaponStartRot;
+    private Vector3 deathDropWeaponVelocity;
+    private float deathGroundY;
+    private bool deathPuffSpawned = false;
+
+    public bool IsDying => isDying;
 
     void Start()
     {
@@ -84,7 +107,6 @@ public class EnemyProceduralAnimator : MonoBehaviour
         initialized = shoulderR != null && elbowR != null && handR != null;
         if (initialized)
         {
-            // Aplicar postura táctica inicial en el Frame 0 (evita ver T-Pose durante el Menú de Inicio / Pausa!)
             ApplyPoseFrame(0f, false);
         }
     }
@@ -103,6 +125,122 @@ public class EnemyProceduralAnimator : MonoBehaviour
     public void TriggerShootRecoil()
     {
         recoilKick = 1f;
+    }
+
+    public void TriggerHitFlinch(bool isHeadshot = false)
+    {
+        hitFlinch = isHeadshot ? 1.35f : 1.0f;
+        hitWasHeadshot = isHeadshot;
+        hitSideSign = Random.value > 0.5f ? 1f : -1f;
+    }
+
+    /// <summary>
+    /// Inicia la animación articulada multi-hueso de desplome sobre el suelo real
+    /// comprobando muros y bordes para no traspasar NUNCA suelos ni paredes.
+    /// </summary>
+    public void StartArticulatedDeath(bool byHeadshot)
+    {
+        if (isDying) return;
+        isDying = true;
+        deathElapsed = 0f;
+        deathPuffSpawned = false;
+        deathByHeadshot = byHeadshot;
+        deathSideSign = Random.value > 0.5f ? 1f : -1f;
+        deathStartRootRot = transform.rotation;
+        deathStartRootPos = transform.position;
+        deathInitialScale = transform.localScale;
+
+        // 1. Medir la altura REAL del suelo firme bajo los pies (nunca hundirse por debajo!)
+        deathGroundY = SampleSolidFloorY(transform.position);
+        deathStartRootPos.y = deathGroundY;
+
+        // 2. Comprobar qué dirección alrededor del soldado tiene espacio libre (sin muros ni vacío)
+        float chosenPitch = byHeadshot ? -84f : -80f;
+        float chosenRoll = deathSideSign * (byHeadshot ? 10f : 22f);
+        float chosenYaw = deathSideSign * 14f;
+        Vector3 slideDir = -transform.forward;
+        float maxSlide = byHeadshot ? 0.32f : 0.20f;
+
+        if (!IsFallDirectionClear(-transform.forward, deathGroundY))
+        {
+            if (IsFallDirectionClear(transform.right, deathGroundY))
+            {
+                // Caer hacia su costado derecho
+                chosenPitch = -14f;
+                chosenRoll = -82f;
+                chosenYaw = 10f;
+                slideDir = transform.right;
+                maxSlide = 0.16f;
+            }
+            else if (IsFallDirectionClear(-transform.right, deathGroundY))
+            {
+                // Caer hacia su costado izquierdo
+                chosenPitch = -14f;
+                chosenRoll = 82f;
+                chosenYaw = -10f;
+                slideDir = -transform.right;
+                maxSlide = 0.16f;
+            }
+            else if (IsFallDirectionClear(transform.forward, deathGroundY))
+            {
+                // Caer hacia delante si tiene un muro pegado detrás
+                chosenPitch = 82f;
+                chosenRoll = deathSideSign * 10f;
+                chosenYaw = 0f;
+                slideDir = transform.forward;
+                maxSlide = 0.18f;
+            }
+            else
+            {
+                maxSlide = 0f;
+            }
+        }
+
+        deathSlideOffset = slideDir.normalized * maxSlide;
+        deathTargetRootRot = deathStartRootRot * Quaternion.Euler(chosenPitch, chosenYaw, chosenRoll);
+
+        if (weaponMount != null)
+        {
+            deathDropWeaponStartPos = weaponMount.position;
+            deathDropWeaponStartRot = weaponMount.rotation;
+            deathDropWeaponVelocity = transform.right * (deathSideSign * 0.75f) + transform.up * (byHeadshot ? 1.0f : 0.45f) + transform.forward * 0.25f;
+        }
+    }
+
+    private float SampleSolidFloorY(Vector3 worldPos)
+    {
+        RaycastHit[] hits = Physics.RaycastAll(worldPos + Vector3.up * 1.1f, Vector3.down, 4.5f, ~0, QueryTriggerInteraction.Ignore);
+        System.Array.Sort(hits, (a, b) => a.distance.CompareTo(b.distance));
+        foreach (RaycastHit hit in hits)
+        {
+            if (hit.collider == null || hit.transform.IsChildOf(transform)) continue;
+            if (hit.collider.GetComponentInParent<EnemyHealth>() != null) continue;
+            if (hit.collider.GetComponentInParent<PlayerController>() != null) continue;
+            return hit.point.y;
+        }
+        return worldPos.y;
+    }
+
+    private bool IsFallDirectionClear(Vector3 worldDir, float floorY)
+    {
+        Vector3 dir = new Vector3(worldDir.x, 0f, worldDir.z);
+        if (dir.sqrMagnitude < 0.001f) return false;
+        dir.Normalize();
+
+        // Comprobar que no hay muro/caja/pilar a menos de 1.55m en la dirección de caída
+        Vector3 waistOrigin = new Vector3(transform.position.x, floorY + 0.85f, transform.position.z);
+        RaycastHit[] wallHits = Physics.RaycastAll(waistOrigin, dir, 1.55f, ~0, QueryTriggerInteraction.Ignore);
+        foreach (RaycastHit h in wallHits)
+        {
+            if (h.collider == null || h.transform.IsChildOf(transform)) continue;
+            if (h.collider.GetComponentInParent<EnemyHealth>() != null) continue;
+            return false;
+        }
+
+        // Comprobar que existe suelo firme donde va a apoyar la espalda/cabeza (no colgar en el aire!)
+        Vector3 checkFloorPos = new Vector3(transform.position.x, floorY, transform.position.z) + dir * 1.25f;
+        float farFloorY = SampleSolidFloorY(checkFloorPos);
+        return Mathf.Abs(farFloorY - floorY) <= 0.45f;
     }
 
     private void CacheBones(Animator anim)
@@ -187,6 +325,13 @@ public class EnemyProceduralAnimator : MonoBehaviour
         for (int i = 0; i < trackedBones.Count; i++)
             trackedBones[i].localRotation = bindLocalRots[i];
 
+        // Si está ejecutando la animación articulada de muerte, animar desplome y caída del arma
+        if (isDying)
+        {
+            UpdateArticulatedDeathPose(dt);
+            return;
+        }
+
         // 2. Medir velocidad horizontal REAL desde el desplazamiento en mundo + velocidad del NavMeshAgent
         Vector3 delta = transform.position - lastWorldPos;
         lastWorldPos = transform.position;
@@ -212,17 +357,134 @@ public class EnemyProceduralAnimator : MonoBehaviour
         float targetAim = isAttacking ? 1f : (isChasing ? 0.65f : 0.15f);
         aimWeight = Mathf.Lerp(aimWeight, targetAim, dt * 7f);
         recoilKick = Mathf.MoveTowards(recoilKick, 0f, dt * recoilRecoverySpeed);
+        hitFlinch = Mathf.MoveTowards(hitFlinch, 0f, dt * 4.8f);
 
         if (moveNorm > 0.05f)
             walkPhase += Mathf.Clamp(smoothedSpeed, 0.5f, 3.8f) * dt * strideFrequency;
 
-        // 3. Animar piernas y ligero balanceo vertical en metros (escala 1:1 en SWAT_Model!)
+        // 3. Animar piernas y ligero balanceo vertical en metros
         AnimateLegs(moveNorm, isAttacking);
         AnimateBodyAndHead(moveNorm, isAttacking);
 
         // 4. Apuntado real y agarre táctico a dos manos
         Vector3 aimDir = ComputeAimDirection(isAttacking);
         AnimateArmsAndWeapon(aimDir, moveNorm);
+    }
+
+    private void UpdateArticulatedDeathPose(float dt)
+    {
+        deathElapsed += dt;
+
+        // Fase 1 (0..0.28s): rodillas ceden | Fase 2 (0.14..0.72s): desplome limpio SOBRE el suelo
+        float buckle = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(deathElapsed / 0.28f));
+        float fallT = Mathf.Clamp01((deathElapsed - 0.14f) / 0.58f);
+        float fallEase = fallT * fallT * (3f - 2f * fallT);
+        float bounce = (deathElapsed >= 0.72f && deathElapsed <= 0.92f)
+            ? Mathf.Sin(((deathElapsed - 0.72f) / 0.20f) * Mathf.PI) * 4.0f
+            : 0f;
+
+        // Fase 3 (2.25s..2.58s): desvanecimiento limpio en el sitio con nube de ceniza (NUNCA se hunde por el suelo!)
+        if (deathElapsed >= 2.25f)
+        {
+            if (!deathPuffSpawned)
+            {
+                deathPuffSpawned = true;
+                BloodFXManager.EnsureInstance().SpawnDeathDissolvePuff(transform.position, isMonster: false);
+            }
+            float vanishT = Mathf.Clamp01((deathElapsed - 2.25f) / 0.30f);
+            float scaleFactor = Mathf.SmoothStep(1f, 0.01f, vanishT);
+            transform.localScale = deathInitialScale * scaleFactor;
+        }
+
+        // Rotación del cuerpo al desplomarse hacia la dirección libre verificada
+        Quaternion bounceRot = deathTargetRootRot * Quaternion.Euler(bounce, 0f, 0f);
+        transform.rotation = Quaternion.Slerp(deathStartRootRot, bounceRot, fallEase);
+
+        // Mantener el cuerpo SIEMPRE apoyado ENCIMA de deathGroundY (+0.15m al estar tumbado = cero traspaso de suelo!)
+        float restingY = deathGroundY + Mathf.Lerp(0.0f, 0.16f, fallEase);
+        transform.position = new Vector3(
+            deathStartRootPos.x + deathSlideOffset.x * fallEase,
+            restingY,
+            deathStartRootPos.z + deathSlideOffset.z * fallEase
+        );
+
+        if (swatModelRoot != null)
+        {
+            // Solo bajar rodillas ligeramente mientras aún está de pie, volver a 0 al tocar el suelo
+            float kneeDrop = -0.10f * buckle * (1f - fallEase);
+            swatModelRoot.localPosition = swatModelBaseLocalPos + new Vector3(0f, kneeDrop, 0f);
+        }
+
+        // Torso y cabeza articulados: cabeza se echa atrás violentamente, pecho se arquea y luego reposa
+        float headSnap = (deathByHeadshot ? -44f : -24f) * buckle;
+        float headSide = deathSideSign * (deathByHeadshot ? 28f : 20f) * fallEase;
+        float spineArch = Mathf.Lerp(-22f * buckle, 6f, fallEase);
+
+        if (spine01 != null) RotateWorldAxis(spine01, transform.right, spineArch * 0.45f);
+        if (spine02 != null)
+        {
+            RotateWorldAxis(spine02, transform.right, spineArch * 0.55f);
+            RotateWorldAxis(spine02, transform.forward, deathSideSign * 12f * fallEase);
+        }
+        if (spine03 != null) RotateWorldAxis(spine03, transform.right, headSnap * 0.3f);
+        if (head != null)
+        {
+            RotateWorldAxis(head, transform.right, headSnap);
+            RotateWorldAxis(head, transform.up, headSide);
+        }
+
+        // Piernas doblándose orgánicamente (una rodilla flexionada, la otra estirada)
+        if (thighL != null && shinL != null && footL != null && thighR != null && shinR != null && footR != null)
+        {
+            float lThigh = Mathf.Lerp(0.55f, 0.34f, fallEase);
+            float lKnee = Mathf.Lerp(1.05f, 0.62f, fallEase);
+            float rThigh = Mathf.Lerp(0.35f, 0.14f, fallEase);
+            float rKnee = Mathf.Lerp(0.75f, 0.25f, fallEase);
+
+            Vector3 tDirL = transform.TransformDirection(new Vector3(-0.18f * fallEase, -Mathf.Cos(lThigh), Mathf.Sin(lThigh)));
+            Vector3 sDirL = transform.TransformDirection(new Vector3(-0.22f * fallEase, -Mathf.Cos(lThigh - lKnee), Mathf.Sin(lThigh - lKnee)));
+            AimBoneToward(thighL, shinL, tDirL);
+            AimBoneToward(shinL, footL, sDirL);
+
+            Vector3 tDirR = transform.TransformDirection(new Vector3(0.22f * fallEase, -Mathf.Cos(rThigh), Mathf.Sin(rThigh)));
+            Vector3 sDirR = transform.TransformDirection(new Vector3(0.18f * fallEase, -Mathf.Cos(rThigh - rKnee), Mathf.Sin(rThigh - rKnee)));
+            AimBoneToward(thighR, shinR, tDirR);
+            AimBoneToward(shinR, footR, sDirR);
+        }
+
+        // Brazos flácidos cayendo abiertos a los lados del cuerpo
+        if (shoulderR != null && elbowR != null && handR != null)
+        {
+            Vector3 rArm = transform.TransformDirection(Vector3.Lerp(new Vector3(0.55f, -0.35f, 0.65f), new Vector3(0.85f, -0.45f, 0.18f), fallEase));
+            Vector3 rFore = transform.TransformDirection(Vector3.Lerp(new Vector3(0.60f, -0.20f, 0.70f), new Vector3(0.75f, -0.60f, 0.30f), fallEase));
+            AimBoneToward(shoulderR, elbowR, rArm);
+            AimBoneToward(elbowR, handR, rFore);
+        }
+        if (shoulderL != null && elbowL != null && handL != null)
+        {
+            Vector3 lArm = transform.TransformDirection(Vector3.Lerp(new Vector3(-0.55f, -0.30f, 0.65f), new Vector3(-0.82f, -0.35f, 0.32f), fallEase));
+            Vector3 lFore = transform.TransformDirection(Vector3.Lerp(new Vector3(-0.45f, -0.25f, 0.75f), new Vector3(-0.68f, -0.58f, 0.45f), fallEase));
+            AimBoneToward(shoulderL, elbowL, lArm);
+            AimBoneToward(elbowL, handL, lFore);
+        }
+
+        // Arma 3D se suelta y reposa limpiamente SOBRE el suelo (deathGroundY + 0.06m)
+        if (weaponMount != null)
+        {
+            float wt = Mathf.Min(deathElapsed, 1.4f);
+            float floorWeaponY = deathGroundY + 0.06f;
+            Vector3 pos = deathDropWeaponStartPos + deathDropWeaponVelocity * wt + 0.5f * Vector3.down * 11.5f * wt * wt;
+            if (pos.y < floorWeaponY)
+            {
+                pos.y = floorWeaponY;
+                float tHit = Mathf.Clamp(wt, 0.01f, 0.45f);
+                pos.x = deathDropWeaponStartPos.x + deathDropWeaponVelocity.x * tHit;
+                pos.z = deathDropWeaponStartPos.z + deathDropWeaponVelocity.z * tHit;
+            }
+            weaponMount.position = pos;
+            float spinT = Mathf.Clamp01(deathElapsed / 0.52f);
+            weaponMount.rotation = deathDropWeaponStartRot * Quaternion.Euler(20f * spinT, 55f * deathSideSign * spinT, 88f * deathSideSign * spinT);
+        }
     }
 
     private void AnimateLegs(float moveNorm, bool isAttacking)
@@ -240,9 +502,10 @@ public class EnemyProceduralAnimator : MonoBehaviour
         }
         else
         {
-            float stanceL = isAttacking ? 9f * Mathf.Deg2Rad : 3f * Mathf.Deg2Rad;
-            float stanceR = isAttacking ? -10f * Mathf.Deg2Rad : -3f * Mathf.Deg2Rad;
-            float kneeFlex = isAttacking ? 10f * Mathf.Deg2Rad : 3f * Mathf.Deg2Rad;
+            float flinchDip = hitFlinch * 0.16f;
+            float stanceL = (isAttacking ? 9f : 3f) * Mathf.Deg2Rad + flinchDip;
+            float stanceR = (isAttacking ? -10f : -3f) * Mathf.Deg2Rad - flinchDip * 0.6f;
+            float kneeFlex = (isAttacking ? 10f : 3f) * Mathf.Deg2Rad + flinchDip * 1.4f;
 
             Vector3 thighDirL = transform.TransformDirection(new Vector3(-0.04f, -Mathf.Cos(stanceL), Mathf.Sin(stanceL)));
             Vector3 shinDirL = transform.TransformDirection(new Vector3(-0.04f, -Mathf.Cos(stanceL - kneeFlex), Mathf.Sin(stanceL - kneeFlex)));
@@ -273,15 +536,17 @@ public class EnemyProceduralAnimator : MonoBehaviour
     {
         float breath = Mathf.Sin(Time.time * 2.4f + idleOffset);
         float walkBob = moveNorm > 0.06f ? Mathf.Abs(Mathf.Sin(walkPhase)) * bodyBobMeters * moveNorm : 0f;
+        float flinchDipY = -hitFlinch * 0.055f;
 
-        // Aplicar el ligero balanceo en SWAT_Model (escala 1:1 en metros, nunca en Hips!)
         if (swatModelRoot != null)
         {
-            swatModelRoot.localPosition = swatModelBaseLocalPos + new Vector3(0f, walkBob, 0f);
+            swatModelRoot.localPosition = swatModelBaseLocalPos + new Vector3(0f, walkBob + flinchDipY, -hitFlinch * 0.06f);
         }
 
-        float forwardLean = Mathf.Lerp(2f, 7f, moveNorm) + (isAttacking ? 4f : 0f) - recoilKick * 6f;
-        float torsoYaw = isAttacking ? -9f : Mathf.Sin(walkPhase) * 4f * moveNorm;
+        float flinchBack = hitFlinch * (hitWasHeadshot ? 24f : 28f);
+        float forwardLean = Mathf.Lerp(2f, 7f, moveNorm) + (isAttacking ? 4f : 0f) - recoilKick * 6f - flinchBack;
+        float torsoYaw = (isAttacking ? -9f : Mathf.Sin(walkPhase) * 4f * moveNorm) + hitFlinch * hitSideSign * 18f;
+        float flinchRoll = hitFlinch * hitSideSign * 15f;
 
         if (spine01 != null)
             RotateWorldAxis(spine01, transform.right, forwardLean * 0.45f);
@@ -290,14 +555,23 @@ public class EnemyProceduralAnimator : MonoBehaviour
         {
             RotateWorldAxis(spine02, transform.right, forwardLean * 0.55f + breath * 1.2f);
             RotateWorldAxis(spine02, transform.up, torsoYaw);
+            if (hitFlinch > 0.01f)
+                RotateWorldAxis(spine02, transform.forward, flinchRoll);
         }
 
-        if (spine03 != null && recoilKick > 0.01f)
-            RotateWorldAxis(spine03, transform.right, -recoilKick * 7f);
+        if (spine03 != null && (recoilKick > 0.01f || hitFlinch > 0.01f))
+            RotateWorldAxis(spine03, transform.right, -recoilKick * 7f - hitFlinch * 15f);
 
         if (head != null)
         {
-            RotateWorldAxis(head, transform.up, -torsoYaw * 0.85f);
+            float patrolScanYaw = (!isAttacking && aimWeight < 0.35f) ? Mathf.Sin(Time.time * 0.85f + idleOffset) * 22f : 0f;
+            float headHitPitch = -hitFlinch * (hitWasHeadshot ? 42f : 18f);
+            float headHitYaw = hitFlinch * hitSideSign * (hitWasHeadshot ? 28f : 12f);
+
+            RotateWorldAxis(head, transform.up, -torsoYaw * 0.85f + patrolScanYaw + headHitYaw);
+            if (Mathf.Abs(headHitPitch) > 0.05f)
+                RotateWorldAxis(head, transform.right, headHitPitch);
+
             if (isAttacking && enemyAI != null && enemyAI.player != null)
             {
                 Vector3 toPlayer = (enemyAI.player.position + Vector3.up * 0.8f) - head.position;
@@ -320,15 +594,17 @@ public class EnemyProceduralAnimator : MonoBehaviour
             pitchDeg = Mathf.Clamp(Mathf.Atan2(toTarget.y, Mathf.Max(0.2f, horiz)) * Mathf.Rad2Deg, -35f, 40f);
         }
 
-        float finalPitch = pitchDeg + recoilKick * 8f;
+        float finalPitch = pitchDeg + recoilKick * 8f + hitFlinch * 14f;
         Vector3 dir = Quaternion.AngleAxis(-finalPitch, transform.right) * transform.forward;
+        if (hitFlinch > 0.01f)
+            dir = Quaternion.AngleAxis(hitFlinch * hitSideSign * 14f, transform.up) * dir;
         return dir.normalized;
     }
 
     private void AnimateArmsAndWeapon(Vector3 aimDir, float moveNorm)
     {
         float walkSway = Mathf.Sin(walkPhase) * 0.02f * moveNorm;
-        Vector3 recoilOffset = -aimDir * (recoilKick * 0.08f);
+        Vector3 recoilOffset = -aimDir * (recoilKick * 0.08f + hitFlinch * 0.07f) + transform.up * (hitFlinch * 0.06f);
 
         Vector3 gripLocal = Vector3.Lerp(
             new Vector3(0.20f, 1.15f, 0.34f + walkSway),

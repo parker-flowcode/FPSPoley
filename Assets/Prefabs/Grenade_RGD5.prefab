@@ -97,10 +97,10 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Grenade
   fuseTime: 2.4
-  explosionRadius: 8
-  maxDamage: 135
-  selfDamageMultiplier: 0.35
-  explosionForce: 12
+  explosionRadius: 11
+  maxDamage: 175
+  selfDamageMultiplier: 0.3
+  explosionForce: 16
   explosionEffectPrefab: {fileID: 3703597162459216476, guid: 9c8fc6fb77f54a34f9c346a5fa83af41, type: 3}
   explosionFxScale: 3.2
   fuseLight: {fileID: 8707578363853961047}

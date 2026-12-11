@@ -13,6 +13,7 @@ public class EnemyHealth : MonoBehaviour
 
     [Header("Salud")]
     public string enemyName = "SWAT";
+    public bool isHorrorCreature = false;
     public float maxSalud = 100f;
     public float salud = 100f;
 
@@ -25,7 +26,10 @@ public class EnemyHealth : MonoBehaviour
 
     private bool isDead = false;
     private bool emissionEnabledForFlash = false;
+    private float lastPainSoundTime = -10f;
+    private float baseMaxSalud = -1f;
     private Renderer[] bodyRenderers;
+    private Transform headBone;
     private MaterialPropertyBlock flashBlock;
     private Coroutine flashCoroutine;
     private static readonly int EmissionColorId = Shader.PropertyToID("_EmissionColor");
@@ -33,42 +37,114 @@ public class EnemyHealth : MonoBehaviour
     void Start()
     {
         if (maxSalud <= 0f) maxSalud = salud;
-        salud = maxSalud;
+        baseMaxSalud = maxSalud;
 
         if (healthBar == null)
             healthBar = GetComponentInChildren<EnemyHealthBar>(true);
 
-        if (healthBar != null)
-            healthBar.UpdateHealth(salud, maxSalud);
+        ApplyCurrentDifficultyScaling();
 
         bodyRenderers = GetComponentsInChildren<Renderer>(true);
+        headBone = FindHeadBoneRecursive(transform);
         flashBlock = new MaterialPropertyBlock();
     }
 
-    public void RecibirDaño(float cantidad)
+    public void ApplyCurrentDifficultyScaling()
+    {
+        if (isDead) return;
+        if (baseMaxSalud <= 0f) baseMaxSalud = Mathf.Max(1f, maxSalud);
+        float mult = GameManager.Instance != null ? GameManager.Instance.EnemyHealthMultiplier : 1f;
+        maxSalud = Mathf.Round(baseMaxSalud * mult);
+        salud = maxSalud;
+        if (healthBar != null)
+            healthBar.UpdateHealth(salud, maxSalud);
+    }
+
+    private static Transform FindHeadBoneRecursive(Transform parent)
+    {
+        foreach (Transform child in parent)
+        {
+            string lower = child.name.ToLowerInvariant();
+            if (lower == "head" || lower.Contains("head")) return child;
+            Transform found = FindHeadBoneRecursive(child);
+            if (found != null) return found;
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// Determina si un impacto ha alcanzado la cabeza del enemigo (usando el hueso Head o la zona superior).
+    /// </summary>
+    public bool IsHeadHit(Vector3 worldHitPoint)
+    {
+        if (headBone != null)
+        {
+            float headRadius = isHorrorCreature ? 0.50f : 0.42f;
+            if (Vector3.Distance(worldHitPoint, headBone.position) <= headRadius)
+                return true;
+            if (worldHitPoint.y >= headBone.position.y - 0.14f)
+                return true;
+        }
+
+        float fallbackHeight = isHorrorCreature ? 1.65f : 1.46f;
+        return worldHitPoint.y >= transform.position.y + fallbackHeight;
+    }
+
+    public void RecibirDaño(float cantidad, bool isHeadshot = false, bool isSniperWeapon = false)
     {
         if (isDead) return;
 
-        salud = Mathf.Max(0f, salud - cantidad);
+        bool sniperHeadshot = isHeadshot && isSniperWeapon;
+        float finalDamage = cantidad;
+        if (sniperHeadshot && !isHorrorCreature)
+            finalDamage = Mathf.Max(cantidad * 2.5f, salud + 50f); // Baja instantánea de 1 tiro en la cabeza a SWAT con M107
+        else if (sniperHeadshot && isHorrorCreature)
+            finalDamage = cantidad * 2.6f; // Crítico brutal (~260 dmg) contra Criaturas Pesadilla (tanques de 320-460 HP)
+        else if (isHeadshot)
+            finalDamage = cantidad * 2.0f; // Crítico x2 en la cabeza con cualquier arma
+
+        salud = Mathf.Max(0f, salud - finalDamage);
 
         if (healthBar != null)
             healthBar.UpdateHealth(salud, maxSalud);
 
         if (salud <= 0f)
         {
-            Morir();
+            Morir(isHeadshot, sniperHeadshot);
         }
         else
         {
-            GameManager.Instance?.TriggerHitmarker(isKill: false);
-            SoundManager.Instance?.PlayHitmarker(isKill: false);
+            GameManager.Instance?.TriggerHitmarker(isKill: false, isHeadshot: isHeadshot);
+            if (isHeadshot)
+                SoundManager.Instance?.PlayHeadshotHit();
+            else
+                SoundManager.Instance?.PlayHitmarker(isKill: false);
+
+            if (Time.time - lastPainSoundTime >= 0.42f)
+            {
+                lastPainSoundTime = Time.time;
+                if (isHorrorCreature)
+                    SoundManager.Instance?.PlayMonsterPain(transform.position);
+                else
+                    SoundManager.Instance?.PlaySoldierPain(transform.position);
+            }
+
             TriggerHitFlash();
+            GetComponent<EnemyProceduralAnimator>()?.TriggerHitFlinch(isHeadshot);
+            GetComponent<HorrorCreatureAI>()?.TriggerHitReaction(isHeadshot, maxSalud > 0f ? salud / maxSalud : 0f);
 
             EnemyAI ai = GetComponent<EnemyAI>();
-            if (ai != null) ai.AlertToPlayer();
+            if (ai != null)
+            {
+                ai.AlertToPlayer();
+                ai.TriggerHitStagger(isHeadshot ? 0.24f : 0.14f);
+            }
 
             if (GameManager.Instance != null)
-                GameManager.Instance.ShowMessage($"¡{enemyName} herido! ({salud:0}/{maxSalud:0})", 1.1f);
+            {
+                string prefix = isHeadshot ? "¡TIRO EN LA CABEZA (x2)! " : "";
+                GameManager.Instance.ShowMessage($"{prefix}{enemyName}: {salud:0}/{maxSalud:0}", 1.2f);
+            }
         }
     }
 
@@ -106,21 +182,50 @@ public class EnemyHealth : MonoBehaviour
         emissionEnabledForFlash = true;
     }
 
-    private void Morir()
+    private void Morir(bool byHeadshot = false, bool instantSniperHeadshot = false)
     {
         isDead = true;
 
-        GameManager.Instance?.TriggerHitmarker(isKill: true);
-        SoundManager.Instance?.PlayHitmarker(isKill: true);
+        GameManager.Instance?.TriggerHitmarker(isKill: true, isHeadshot: byHeadshot);
+        if (byHeadshot)
+            SoundManager.Instance?.PlayHeadshotKill();
+        else
+            SoundManager.Instance?.PlayHitmarker(isKill: true);
+
+        if (isHorrorCreature)
+            SoundManager.Instance?.PlayMonsterDeath(transform.position);
+        else
+            SoundManager.Instance?.PlaySoldierDeathScream(transform.position);
 
         if (GameManager.Instance != null)
         {
             GameManager.Instance.AddKill();
-            if (coinReward > 0)
-                GameManager.Instance.AddCoin(coinReward);
+            int headshotBonus = instantSniperHeadshot ? 2 : (byHeadshot ? 1 : 0);
+            int totalReward = coinReward + headshotBonus;
+            if (totalReward > 0)
+                GameManager.Instance.AddCoin(totalReward);
 
-            string rewardMsg = coinReward > 0 ? $" (+{coinReward} monedas)" : "";
-            GameManager.Instance.ShowMessage($"¡{enemyName} eliminado!{rewardMsg}", 2f);
+            if (instantSniperHeadshot)
+            {
+                GameManager.Instance.ShowCombatCallout(
+                    "¡BAJA INSTANTÁNEA!",
+                    $"TIRO A LA CABEZA  |  FRANCOTIRADOR M107  (+{totalReward} MONEDAS)",
+                    new Color(1f, 0.78f, 0.16f)
+                );
+            }
+            else if (byHeadshot)
+            {
+                GameManager.Instance.ShowCombatCallout(
+                    "¡TIRO A LA CABEZA!",
+                    $"{enemyName.ToUpperInvariant()} ELIMINADO  (+{totalReward} MONEDAS)",
+                    new Color(1f, 0.42f, 0.24f)
+                );
+            }
+            else
+            {
+                string rewardMsg = totalReward > 0 ? $" (+{totalReward} monedas)" : "";
+                GameManager.Instance.ShowMessage($"¡{enemyName} eliminado!{rewardMsg}", 2f);
+            }
         }
 
         if (deathEffectPrefab != null)
@@ -129,14 +234,23 @@ public class EnemyHealth : MonoBehaviour
             Destroy(fx, 2f);
         }
 
+        // Estallido y charco de sangre al morir el enemigo
+        BloodFXManager.EnsureInstance().SpawnBloodBurst(transform.position + Vector3.up * 1.15f, -transform.forward + Vector3.up * 0.3f, byHeadshot ? 28 : 20, heavy: true);
+        BloodFXManager.EnsureInstance().SpawnGroundBloodDrip(transform.position, isHorrorCreature ? 1.85f : 1.35f);
+
         OnEnemyDied?.Invoke(this);
 
         // Desactivar IA, navegación, barra de vida y colisionadores al instante para que no estorbe
         EnemyAI ai = GetComponent<EnemyAI>();
         if (ai != null) ai.enabled = false;
 
+        HorrorCreatureAI creatureAI = GetComponent<HorrorCreatureAI>();
+        if (creatureAI != null)
+        {
+            creatureAI.PlayDeathAnimation(byHeadshot);
+        }
+
         EnemyProceduralAnimator procAnim = GetComponent<EnemyProceduralAnimator>();
-        if (procAnim != null) procAnim.enabled = false;
 
         NavMeshAgent agent = GetComponent<NavMeshAgent>();
         if (agent != null)
@@ -151,15 +265,34 @@ public class EnemyHealth : MonoBehaviour
         if (healthBar != null)
             healthBar.gameObject.SetActive(false);
 
-        StartCoroutine(DeathFallRoutine());
+        if (isHorrorCreature && creatureAI != null)
+        {
+            // HorrorCreatureAI gestiona su animación Death + retroceso + hundimiento + Destroy
+        }
+        else if (procAnim != null)
+        {
+            // Mantener EnemyProceduralAnimator activo para reproducir el desplome articulado multi-hueso + caída del arma
+            procAnim.StartArticulatedDeath(byHeadshot);
+            StartCoroutine(DestroyAfterSwatArticulatedDeathRoutine());
+        }
+        else
+        {
+            StartCoroutine(DeathFallRoutine());
+        }
+    }
+
+    private IEnumerator DestroyAfterSwatArticulatedDeathRoutine()
+    {
+        yield return new WaitForSeconds(2.62f);
+        Destroy(gameObject);
     }
 
     private IEnumerator DeathFallRoutine()
     {
         Quaternion startRot = transform.rotation;
-        Quaternion fallRot = startRot * Quaternion.Euler(-84f, UnityEngine.Random.Range(-18f, 18f), 0f);
+        Quaternion fallRot = startRot * Quaternion.Euler(-84f, UnityEngine.Random.Range(-14f, 14f), 0f);
         Vector3 startPos = transform.position;
-        Vector3 endPos = startPos + Vector3.down * 0.22f - transform.forward * 0.45f;
+        Vector3 endPos = new Vector3(startPos.x, startPos.y + 0.14f, startPos.z);
 
         float dur = 0.42f;
         float t = 0f;
@@ -173,7 +306,8 @@ public class EnemyHealth : MonoBehaviour
             yield return null;
         }
 
-        yield return new WaitForSeconds(0.35f);
+        yield return new WaitForSeconds(1.85f);
+        BloodFXManager.EnsureInstance().SpawnDeathDissolvePuff(transform.position, isMonster: false);
         Destroy(gameObject);
     }
 }

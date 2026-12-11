@@ -242,7 +242,7 @@ NavMeshAgent:
   m_Enabled: 1
   m_AgentTypeID: 0
   m_Radius: 0.45
-  m_Speed: 1.7
+  m_Speed: 1.8
   m_Acceleration: 4.8
   avoidancePriority: 50
   m_AngularSpeed: 180
@@ -311,8 +311,9 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::EnemyHealth
   enemyName: SWAT Asalto
-  maxSalud: 75
-  salud: 75
+  isHorrorCreature: 0
+  maxSalud: 90
+  salud: 90
   coinReward: 2
   healthBar: {fileID: 4029909210387986678}
   deathEffectPrefab: {fileID: 3703597162459216476, guid: 9c8fc6fb77f54a34f9c346a5fa83af41, type: 3}
@@ -332,10 +333,10 @@ MonoBehaviour:
   agent: {fileID: 488406902511130925}
   player: {fileID: 0}
   eyePoint: {fileID: 0}
-  patrolSpeed: 1.7
-  chaseSpeed: 3.3
+  patrolSpeed: 1.8
+  chaseSpeed: 3.55
   speedTransitionRate: 4
-  visionRange: 28
+  visionRange: 30
   eyeHeightOffset: 1.5
   enablePatrol: 1
   patrolRadius: 5.5
@@ -343,14 +344,14 @@ MonoBehaviour:
   contactDamage: 20
   meleeCooldown: 1.5
   canShoot: 1
-  shootRange: 17
+  shootRange: 19
   shootExitBuffer: 3.5
   bulletPrefab: {fileID: 2307167960919831305, guid: 04fb882fe8abcc74fb28d864bea22dda, type: 3}
   firePoint: {fileID: 6157391942446840533}
-  bulletSpeed: 42
-  bulletDamage: 10
-  fireInterval: 0.95
-  aimSpread: 3.5
+  bulletSpeed: 46
+  bulletDamage: 12
+  fireInterval: 0.85
+  aimSpread: 3
   muzzleLight: {fileID: 7615042336248771958}
 --- !u!114 &40054459648092195
 MonoBehaviour:

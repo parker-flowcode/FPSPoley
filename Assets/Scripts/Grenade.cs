@@ -10,10 +10,10 @@ public class Grenade : MonoBehaviour
 {
     [Header("Explosión")]
     public float fuseTime = 2.4f;
-    public float explosionRadius = 8f;
-    public float maxDamage = 135f;
-    [Range(0f, 1f)] public float selfDamageMultiplier = 0.35f;
-    public float explosionForce = 12f;
+    public float explosionRadius = 11f;
+    public float maxDamage = 175f;
+    [Range(0f, 1f)] public float selfDamageMultiplier = 0.30f;
+    public float explosionForce = 16f;
 
     [Header("Feedback Visual y Audio")]
     public GameObject explosionEffectPrefab;
@@ -27,6 +27,9 @@ public class Grenade : MonoBehaviour
 
     void Awake()
     {
+        if (explosionRadius < 10.5f) explosionRadius = 11f;
+        if (maxDamage < 165f) maxDamage = 175f;
+
         Rigidbody rb = GetComponent<Rigidbody>();
         if (rb != null)
         {
@@ -79,7 +82,10 @@ public class Grenade : MonoBehaviour
                 ? col.ClosestPoint(center)
                 : col.bounds.ClosestPoint(center);
             float dist = Vector3.Distance(center, closest);
-            float falloff = Mathf.Clamp01(1f - (dist / explosionRadius) * 0.7f);
+            // Daño en área dependiente de la distancia: letal en el epicentro (<= 2.6m) y caída progresiva hasta el borde
+            float innerKillRadius = 2.6f;
+            float distNorm = Mathf.InverseLerp(innerKillRadius, explosionRadius, dist);
+            float falloff = Mathf.Lerp(1f, 0.18f, distNorm * distNorm * 0.55f + distNorm * 0.45f);
             float dmg = maxDamage * falloff;
 
             EnemyHealth enemy = col.GetComponentInParent<EnemyHealth>();
@@ -94,7 +100,7 @@ public class Grenade : MonoBehaviour
             {
                 float selfDmg = dmg * selfDamageMultiplier;
                 if (selfDmg >= 1f)
-                    player.RecibirDaño(selfDmg);
+                    player.RecibirDaño(selfDmg, bleedChance: 0.35f, damageSourcePos: center);
             }
 
             Rigidbody rb = col.attachedRigidbody;
@@ -119,7 +125,7 @@ public class Grenade : MonoBehaviour
             SoundManager.Instance?.PlayExplosion(center);
 
         if (enemiesHit > 0 && GameManager.Instance != null)
-            GameManager.Instance.ShowMessage($"¡Granada impactó a {enemiesHit} SWAT!", 1.8f);
+            GameManager.Instance.ShowMessage($"¡Granada impactó a {enemiesHit} enemigos!", 1.8f);
 
         Destroy(gameObject);
     }
