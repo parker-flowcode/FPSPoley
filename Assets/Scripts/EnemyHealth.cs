@@ -95,15 +95,17 @@ public class EnemyHealth : MonoBehaviour
         if (isDead) return;
 
         bool sniperHeadshot = isHeadshot && isSniperWeapon;
-        float finalDamage = cantidad;
+        float perkDmgMult = PlayerUpgrades.Instance != null ? PlayerUpgrades.Instance.DamageMultiplier : 1f;
+        float finalDamage = cantidad * perkDmgMult;
         if (sniperHeadshot && !isHorrorCreature)
-            finalDamage = Mathf.Max(cantidad * 2.5f, salud + 50f); // Baja instantánea de 1 tiro en la cabeza a SWAT con M107
+            finalDamage = Mathf.Max(finalDamage * 2.5f, salud + 50f); // Baja instantánea de 1 tiro en la cabeza a SWAT con M107
         else if (sniperHeadshot && isHorrorCreature)
-            finalDamage = cantidad * 2.6f; // Crítico brutal (~260 dmg) contra Criaturas Pesadilla (tanques de 320-460 HP)
+            finalDamage = finalDamage * 2.6f;
         else if (isHeadshot)
-            finalDamage = cantidad * 2.0f; // Crítico x2 en la cabeza con cualquier arma
+            finalDamage = finalDamage * 2.0f;
 
         salud = Mathf.Max(0f, salud - finalDamage);
+        FloatingDamageText.Spawn(transform.position + Vector3.up * (isHeadshot ? 1.85f : 1.25f), finalDamage, isHeadshot || sniperHeadshot);
 
         if (healthBar != null)
             healthBar.UpdateHealth(salud, maxSalud);
@@ -200,10 +202,16 @@ public class EnemyHealth : MonoBehaviour
         if (GameManager.Instance != null)
         {
             GameManager.Instance.AddKill();
+            PlayerUpgrades.Instance?.RegisterKill();
+            int coinMult = PlayerUpgrades.Instance != null ? PlayerUpgrades.Instance.CoinMultiplier : 1;
             int headshotBonus = instantSniperHeadshot ? 2 : (byHeadshot ? 1 : 0);
-            int totalReward = coinReward + headshotBonus;
+            int totalReward = (coinReward + headshotBonus) * coinMult;
             if (totalReward > 0)
                 GameManager.Instance.AddCoin(totalReward);
+
+            // 28% de probabilidad de soltar un Orbe de Bonificación temporal (Doble Monedas, Furia, Adrenalina o Escudo)
+            if (UnityEngine.Random.value <= 0.28f)
+                PowerUpPickup.SpawnRandomDrop(transform.position);
 
             if (instantSniperHeadshot)
             {

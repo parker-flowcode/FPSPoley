@@ -61,6 +61,39 @@ public class PlayerInteraction : MonoBehaviour
                     extraction.Interact();
                 return;
             }
+
+            LootChest chest = hit.collider.GetComponentInParent<LootChest>();
+            if (chest != null)
+            {
+                if (GameManager.Instance != null)
+                    GameManager.Instance.SetInteractPrompt(chest.GetPrompt());
+
+                if (Keyboard.current != null && Keyboard.current.eKey.wasPressedThisFrame)
+                    chest.Interact(gameObject);
+                return;
+            }
+
+            TacticalElevator elevator = hit.collider.GetComponentInParent<TacticalElevator>();
+            if (elevator != null)
+            {
+                if (GameManager.Instance != null)
+                    GameManager.Instance.SetInteractPrompt(elevator.GetPrompt());
+
+                if (Keyboard.current != null && Keyboard.current.eKey.wasPressedThisFrame)
+                    elevator.Interact(gameObject);
+                return;
+            }
+
+            UpgradeShopStand upgradeStand = hit.collider.GetComponentInParent<UpgradeShopStand>();
+            if (upgradeStand != null)
+            {
+                if (GameManager.Instance != null)
+                    GameManager.Instance.SetInteractPrompt(upgradeStand.GetPrompt());
+
+                if (Keyboard.current != null && Keyboard.current.eKey.wasPressedThisFrame)
+                    upgradeStand.Interact();
+                return;
+            }
         }
 
         // Si el jugador ya está junto al Helicóptero de la Cima, permitir interacción directa con E

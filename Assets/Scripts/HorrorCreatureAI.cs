@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.AI;
 
@@ -74,6 +75,18 @@ public class HorrorCreatureAI : MonoBehaviour
     private bool hitRecoilHeadshot = false;
     private float attackLungeProgress = 0f;
 
+    // Animación procedural multi-hueso para monstruos Synty POLYGON (sin AnimatorController)
+    private bool useProceduralRig = false;
+    private float rigWalkPhase = 0f;
+    private float rigSmoothedSpeed = 0f;
+    private Transform rigSpine, rigChest, rigHead;
+    private Transform rigShoulderL, rigElbowL, rigHandL;
+    private Transform rigShoulderR, rigElbowR, rigHandR;
+    private Transform rigThighL, rigShinL, rigFootL;
+    private Transform rigThighR, rigShinR, rigFootR;
+    private readonly List<Transform> rigBones = new List<Transform>();
+    private readonly List<Quaternion> rigBindRots = new List<Quaternion>();
+
     public bool IsEnraged => isEnraged;
 
     void Start()
@@ -93,11 +106,24 @@ public class HorrorCreatureAI : MonoBehaviour
             auraBaseIntensity = auraLight.intensity;
 
         animators = GetComponentsInChildren<Animator>(true);
+        bool anyHasController = false;
+        Animator primaryAnim = null;
         foreach (Animator anim in animators)
         {
             if (anim == null) continue;
+            if (primaryAnim == null) primaryAnim = anim;
             anim.applyRootMotion = false;
             anim.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+            if (anim.runtimeAnimatorController != null)
+                anyHasController = true;
+        }
+
+        if (!anyHasController)
+        {
+            CacheProceduralRigBones(primaryAnim);
+            foreach (Animator anim in animators)
+                if (anim != null && anim.runtimeAnimatorController == null)
+                    anim.enabled = false;
         }
 
         Rigidbody rb = GetComponent<Rigidbody>();
@@ -330,23 +356,30 @@ public class HorrorCreatureAI : MonoBehaviour
 
         if (visualRoot != null)
         {
+            bool hasController = animators != null && animators.Length > 0 && animators[0] != null && animators[0].runtimeAnimatorController != null;
             if (isDead)
             {
-                visualRoot.localPosition = Vector3.Lerp(visualRoot.localPosition, visualBaseLocalPos, dt * 8f);
-                visualRoot.localRotation = Quaternion.Slerp(visualRoot.localRotation, visualBaseLocalRot, dt * 8f);
+                Quaternion deadRot = hasController ? visualBaseLocalRot : visualBaseLocalRot * Quaternion.Euler(-85f, 0f, 0f);
+                Vector3 deadPos = hasController ? visualBaseLocalPos : visualBaseLocalPos + new Vector3(0f, 0.25f, 0f);
+                visualRoot.localPosition = Vector3.Lerp(visualRoot.localPosition, deadPos, dt * 6f);
+                visualRoot.localRotation = Quaternion.Slerp(visualRoot.localRotation, deadRot, dt * 6f);
             }
             else
             {
-                // Retroceso sobrio y pesado al recibir tiros + leve empuje hacia delante en mordisco/zarpazo
+                float moveSpeed = agent != null ? agent.velocity.magnitude : 0f;
+                float procBobY = (!hasController && moveSpeed > 0.3f) ? Mathf.Abs(Mathf.Sin(Time.time * 10.5f)) * 0.14f : 0f;
+                float procSwayZ = (!hasController && moveSpeed > 0.3f) ? Mathf.Sin(Time.time * 10.5f) * 6.5f : 0f;
+                float procLeanX = (!hasController && moveSpeed > 0.3f) ? 10f : 0f;
+
                 float pitchRecoil = -hitRecoilWeight * (hitRecoilHeadshot ? 14f : 8f);
                 float rollRecoil = hitRecoilWeight * hitRecoilSide * (hitRecoilHeadshot ? 9f : 5f);
-                float lungePitch = attackLungeProgress * 8f;
-                Vector3 lungePos = new Vector3(0f, 0f, attackLungeProgress * 0.24f - hitRecoilWeight * 0.08f);
+                float lungePitch = attackLungeProgress * (hasController ? 8f : 24f);
+                Vector3 lungePos = new Vector3(0f, procBobY, attackLungeProgress * 0.30f - hitRecoilWeight * 0.08f);
 
                 visualRoot.localPosition = Vector3.Lerp(visualRoot.localPosition, visualBaseLocalPos + lungePos, dt * 16f);
                 visualRoot.localRotation = Quaternion.Slerp(
                     visualRoot.localRotation,
-                    visualBaseLocalRot * Quaternion.Euler(pitchRecoil + lungePitch, 0f, rollRecoil),
+                    visualBaseLocalRot * Quaternion.Euler(pitchRecoil + lungePitch + procLeanX, 0f, rollRecoil + procSwayZ),
                     dt * 16f
                 );
             }
@@ -501,5 +534,166 @@ public class HorrorCreatureAI : MonoBehaviour
 
         if (stateChanged)
             currentAnimState = stateName;
+    }
+
+    private void CacheProceduralRigBones(Animator anim)
+    {
+        rigSpine = GetRigBone(anim, HumanBodyBones.Spine, "Spine_01");
+        rigChest = GetRigBone(anim, HumanBodyBones.Chest, "Spine_02");
+        rigHead = GetRigBone(anim, HumanBodyBones.Head, "Head");
+
+        rigShoulderL = GetRigBone(anim, HumanBodyBones.LeftUpperArm, "Shoulder_L");
+        rigElbowL = GetRigBone(anim, HumanBodyBones.LeftLowerArm, "Elbow_L");
+        rigHandL = GetRigBone(anim, HumanBodyBones.LeftHand, "Hand_L");
+
+        rigShoulderR = GetRigBone(anim, HumanBodyBones.RightUpperArm, "Shoulder_R");
+        rigElbowR = GetRigBone(anim, HumanBodyBones.RightLowerArm, "Elbow_R");
+        rigHandR = GetRigBone(anim, HumanBodyBones.RightHand, "Hand_R");
+
+        rigThighL = GetRigBone(anim, HumanBodyBones.LeftUpperLeg, "UpperLeg_L");
+        rigShinL = GetRigBone(anim, HumanBodyBones.LeftLowerLeg, "LowerLeg_L");
+        rigFootL = GetRigBone(anim, HumanBodyBones.LeftFoot, "Foot_L");
+
+        rigThighR = GetRigBone(anim, HumanBodyBones.RightUpperLeg, "UpperLeg_R");
+        rigShinR = GetRigBone(anim, HumanBodyBones.RightLowerLeg, "LowerLeg_R");
+        rigFootR = GetRigBone(anim, HumanBodyBones.RightFoot, "Foot_R");
+
+        RegisterRigBone(rigSpine); RegisterRigBone(rigChest); RegisterRigBone(rigHead);
+        RegisterRigBone(rigShoulderL); RegisterRigBone(rigElbowL); RegisterRigBone(rigHandL);
+        RegisterRigBone(rigShoulderR); RegisterRigBone(rigElbowR); RegisterRigBone(rigHandR);
+        RegisterRigBone(rigThighL); RegisterRigBone(rigShinL); RegisterRigBone(rigFootL);
+        RegisterRigBone(rigThighR); RegisterRigBone(rigShinR); RegisterRigBone(rigFootR);
+
+        useProceduralRig = rigBones.Count >= 6;
+    }
+
+    private Transform GetRigBone(Animator anim, HumanBodyBones bone, string fallbackName)
+    {
+        if (anim != null && anim.isHuman)
+        {
+            Transform t = anim.GetBoneTransform(bone);
+            if (t != null) return t;
+        }
+        return FindRigChild(transform, fallbackName);
+    }
+
+    private static Transform FindRigChild(Transform parent, string name)
+    {
+        foreach (Transform c in parent)
+        {
+            if (c.name == name) return c;
+            Transform f = FindRigChild(c, name);
+            if (f != null) return f;
+        }
+        return null;
+    }
+
+    private void RegisterRigBone(Transform b)
+    {
+        if (b != null && !rigBones.Contains(b))
+        {
+            rigBones.Add(b);
+            rigBindRots.Add(b.localRotation);
+        }
+    }
+
+    void LateUpdate()
+    {
+        if (!useProceduralRig) return;
+        float dt = Time.deltaTime;
+        if (dt <= 0.0001f) return;
+
+        for (int i = 0; i < rigBones.Count; i++)
+            rigBones[i].localRotation = rigBindRots[i];
+
+        if (isDead)
+        {
+            // Pose flácida de muerte articulada
+            if (rigHead != null) RotateBoneAxis(rigHead, transform.right, -32f);
+            if (rigShoulderL != null && rigElbowL != null) AimBone(rigShoulderL, rigElbowL, transform.TransformDirection(new Vector3(-0.85f, -0.35f, 0.25f)));
+            if (rigShoulderR != null && rigElbowR != null) AimBone(rigShoulderR, rigElbowR, transform.TransformDirection(new Vector3(0.85f, -0.35f, 0.25f)));
+            return;
+        }
+
+        float rawSpeed = (agent != null && agent.enabled && !agent.isStopped) ? new Vector2(agent.velocity.x, agent.velocity.z).magnitude : 0f;
+        rigSmoothedSpeed = Mathf.Lerp(rigSmoothedSpeed, rawSpeed, dt * 9f);
+        float moveNorm = Mathf.Clamp01(rigSmoothedSpeed / Mathf.Max(2f, chaseSpeed));
+
+        if (moveNorm > 0.05f)
+            rigWalkPhase += Mathf.Clamp(rigSmoothedSpeed, 1f, 8f) * dt * 2.55f;
+
+        // 1. Piernas corriendo o en guardia monstruosa
+        if (rigThighL != null && rigShinL != null && rigFootL != null && rigThighR != null && rigShinR != null && rigFootR != null)
+        {
+            float swing = moveNorm > 0.06f ? 38f * moveNorm * Mathf.Deg2Rad : 0.10f;
+            float knee = moveNorm > 0.06f ? 48f * moveNorm * Mathf.Deg2Rad : 0.16f;
+            PoseMonsterLeg(rigThighL, rigShinL, rigFootL, rigWalkPhase, swing, knee);
+            PoseMonsterLeg(rigThighR, rigShinR, rigFootR, rigWalkPhase + Mathf.PI, swing, knee);
+        }
+
+        // 2. Torso encorvado, rugido y flinch de impacto
+        float hunch = isEmerging || roarTimer > 0f ? -18f : (14f + moveNorm * 10f + attackLungeProgress * 16f);
+        float roarHead = (isEmerging || roarTimer > 0f) ? -34f : (-hitRecoilWeight * 24f);
+        if (rigSpine != null) RotateBoneAxis(rigSpine, transform.right, hunch * 0.55f);
+        if (rigChest != null)
+        {
+            RotateBoneAxis(rigChest, transform.right, hunch * 0.45f - hitRecoilWeight * 16f);
+            RotateBoneAxis(rigChest, transform.up, Mathf.Sin(rigWalkPhase) * 10f * moveNorm + hitRecoilWeight * hitRecoilSide * 18f);
+        }
+        if (rigHead != null) RotateBoneAxis(rigHead, transform.right, roarHead);
+
+        // 3. Brazos garras: levantados al rugir, zarpazo alterno al atacar, corriendo hacia el jugador
+        float slashR = attackLungeProgress > 0.01f ? Mathf.Sin(attackLungeProgress * Mathf.PI) : 0f;
+        float armCycle = Mathf.Sin(rigWalkPhase) * 0.35f * moveNorm;
+        Vector3 lArmDir, rArmDir;
+        if (isEmerging || roarTimer > 0f)
+        {
+            lArmDir = transform.TransformDirection(new Vector3(-0.75f, 0.55f, 0.45f));
+            rArmDir = transform.TransformDirection(new Vector3(0.75f, 0.55f, 0.45f));
+        }
+        else if (slashR > 0.05f)
+        {
+            lArmDir = transform.TransformDirection(new Vector3(-0.35f, 0.45f - slashR * 0.85f, 0.95f));
+            rArmDir = transform.TransformDirection(new Vector3(0.35f, 0.55f - slashR * 0.95f, 0.95f));
+        }
+        else
+        {
+            lArmDir = transform.TransformDirection(new Vector3(-0.30f, -0.30f + armCycle, 0.88f));
+            rArmDir = transform.TransformDirection(new Vector3(0.30f, -0.30f - armCycle, 0.88f));
+        }
+
+        if (rigShoulderL != null && rigElbowL != null)
+        {
+            AimBone(rigShoulderL, rigElbowL, lArmDir);
+            if (rigHandL != null) AimBone(rigElbowL, rigHandL, (lArmDir + transform.forward * 0.45f).normalized);
+        }
+        if (rigShoulderR != null && rigElbowR != null)
+        {
+            AimBone(rigShoulderR, rigElbowR, rArmDir);
+            if (rigHandR != null) AimBone(rigElbowR, rigHandR, (rArmDir + transform.forward * 0.45f).normalized);
+        }
+    }
+
+    private void PoseMonsterLeg(Transform thigh, Transform shin, Transform foot, float phase, float swingAmp, float kneeAmp)
+    {
+        float thighAng = Mathf.Sin(phase) * swingAmp;
+        float kneeBend = Mathf.Clamp01(-Mathf.Cos(phase)) * kneeAmp + 0.08f;
+        float shinAng = thighAng - kneeBend;
+        AimBone(thigh, shin, transform.TransformDirection(new Vector3(0f, -Mathf.Cos(thighAng), Mathf.Sin(thighAng))));
+        AimBone(shin, foot, transform.TransformDirection(new Vector3(0f, -Mathf.Cos(shinAng), Mathf.Sin(shinAng))));
+    }
+
+    private static void AimBone(Transform bone, Transform child, Vector3 worldDir)
+    {
+        if (bone == null || child == null || worldDir.sqrMagnitude < 0.0001f) return;
+        Vector3 cur = child.position - bone.position;
+        if (cur.sqrMagnitude < 0.0001f) return;
+        bone.rotation = Quaternion.FromToRotation(cur.normalized, worldDir.normalized) * bone.rotation;
+    }
+
+    private static void RotateBoneAxis(Transform bone, Vector3 axis, float deg)
+    {
+        if (bone == null || Mathf.Abs(deg) < 0.01f) return;
+        bone.rotation = Quaternion.AngleAxis(deg, axis) * bone.rotation;
     }
 }

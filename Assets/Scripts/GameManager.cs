@@ -159,6 +159,7 @@ public class GameManager : MonoBehaviour
     private Transform cachedHeliZoneTransform;
     private float nextCompassEnemyScanTime = 0f;
     private Transform cachedNearestEnemy;
+    private WaveManager cachedWaveManager;
 
     void Awake()
     {
@@ -184,6 +185,7 @@ public class GameManager : MonoBehaviour
         wavesCleared = 0;
         isGameOver = false;
         isVictory = false;
+        TacticalElevator.ResetForNewMatch();
 
         cameraInputControllers = FindObjectsByType<CinemachineInputAxisController>(FindObjectsSortMode.None);
 
@@ -479,6 +481,19 @@ public class GameManager : MonoBehaviour
             scaler.referenceResolution = new Vector2(1920f, 1080f);
             scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.MatchWidthOrHeight;
             scaler.matchWidthOrHeight = 0.5f;
+
+            // Asegurar que todos los textos principales y barra de vida cuelguen directamente del Canvas
+            // (evita que Vida: 100/100 se desplace abajo sobre Objetivos de Misión si estaba anidado en el Slider!)
+            ReparentToCanvas(carriedCoinsText, canvas.transform);
+            ReparentToCanvas(playerHealthText, canvas.transform);
+            ReparentToCanvas(playerHealthBar, canvas.transform);
+            ReparentToCanvas(depositedCoinsText, canvas.transform);
+            ReparentToCanvas(waveText, canvas.transform);
+            ReparentToCanvas(statusMessageText, canvas.transform);
+            ReparentToCanvas(timerText, canvas.transform);
+            ReparentToCanvas(ammoText, canvas.transform);
+            ReparentToCanvas(grenadeText, canvas.transform);
+            ReparentToCanvas(interactPromptText, canvas.transform);
         }
 
         // Arriba izquierda: Monedas (1 sola línea) + Vida compacta debajo
@@ -526,6 +541,13 @@ public class GameManager : MonoBehaviour
         // Aviso de interacción debajo de la mirilla
         ConfigureHudText(interactPromptText, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
             new Vector2(0f, -70f), new Vector2(760f, 42f), 26f, TextAlignmentOptions.Center, new Color(1f, 0.92f, 0.4f), noWrap: true);
+    }
+
+    private static void ReparentToCanvas(Component comp, Transform canvasTr)
+    {
+        if (comp == null || canvasTr == null) return;
+        if (comp.transform.parent != canvasTr)
+            comp.transform.SetParent(canvasTr, false);
     }
 
     private static void ConfigureHudText(
@@ -709,11 +731,16 @@ public class GameManager : MonoBehaviour
             return;
 
         elapsedPlayTime += Time.deltaTime;
-        timeRemaining -= Time.deltaTime;
-        if (timeRemaining <= 0f)
+        if (cachedWaveManager == null) cachedWaveManager = FindFirstObjectByType<WaveManager>();
+        bool pauseTimerForIntermission = cachedWaveManager != null && cachedWaveManager.IsIntermission;
+        if (!pauseTimerForIntermission)
         {
-            timeRemaining = 0f;
-            EndGame();
+            timeRemaining -= Time.deltaTime;
+            if (timeRemaining <= 0f)
+            {
+                timeRemaining = 0f;
+                EndGame();
+            }
         }
 
         UpdateTimerUI();
@@ -817,7 +844,7 @@ public class GameManager : MonoBehaviour
         Color pillBg = new Color(0.03f, 0.06f, 0.11f, 0.50f);
         Color pillAccent = new Color(0.96f, 0.76f, 0.24f, 0.72f);
         CreateHudPill(bdRoot.transform, "Pill_TopLeft", new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(16f, -10f), new Vector2(285f, 110f), pillBg, pillAccent);
-        CreateHudPill(bdRoot.transform, "Pill_MissionObj", new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(16f, -128f), new Vector2(285f, 108f), pillBg, new Color(1f, 0.58f, 0.16f, 0.75f));
+        CreateHudPill(bdRoot.transform, "Pill_MissionObj", new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(16f, -154f), new Vector2(285f, 108f), pillBg, new Color(1f, 0.58f, 0.16f, 0.75f));
         CreateHudPill(bdRoot.transform, "Pill_TopCenter", new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -8f), new Vector2(560f, 70f), pillBg, new Color(0.45f, 0.78f, 1f, 0.7f));
         CreateHudPill(bdRoot.transform, "Pill_TopRight", new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-16f, -10f), new Vector2(220f, 52f), pillBg, pillAccent);
         CreateHudPill(bdRoot.transform, "Pill_BottomLeft", new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(16f, 14f), new Vector2(252f, 52f), pillBg, new Color(0.85f, 0.92f, 1f, 0.55f));
@@ -828,7 +855,7 @@ public class GameManager : MonoBehaviour
         bandageText = CreateOverlayHudText(canvas.transform, "BandageText", font,
             new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(1f, 0f),
             new Vector2(-28f, 92f), new Vector2(400f, 26f), 19f, TextAlignmentOptions.BottomRight, new Color(0.75f, 0.96f, 0.82f));
-        bandageText.text = "[H] Vendas: 3/5  |  [V/6] Cuchillo";
+        bandageText.text = "[H] Vendas: 3/5  |  [V/9] Cuchillo";
 
         bleedingAlertText = CreateOverlayHudText(canvas.transform, "BleedingAlertText", font,
             new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
@@ -842,7 +869,7 @@ public class GameManager : MonoBehaviour
 
         missionObjectivesText = CreateOverlayHudText(canvas.transform, "MissionObjectivesText", font,
             new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f),
-            new Vector2(26f, -138f), new Vector2(268f, 94f), 16f, TextAlignmentOptions.TopLeft, new Color(0.90f, 0.94f, 0.98f));
+            new Vector2(26f, -162f), new Vector2(268f, 94f), 16f, TextAlignmentOptions.TopLeft, new Color(0.90f, 0.94f, 0.98f));
         missionObjectivesText.textWrappingMode = TextWrappingModes.Normal;
 
         // Bajar un poco statusMessageText para que no pise la brújula superior
@@ -1449,13 +1476,14 @@ public class GameManager : MonoBehaviour
             ? $"<color=#6EE7B7>[OK] Base: {shownCoins}/{targetBaseCoins} monedas</color>"
             : $"<color=#FFD166>[ ] Base: {shownCoins}/{targetBaseCoins} monedas</color>";
 
+        int swatTotal = Mathf.Max(1, cachedTotalWaves - 1);
         string waveLine;
         if (cachedWavesCleared)
-            waveLine = "<color=#6EE7B7>[OK] 2 Oleadas SWAT + Pesadilla</color>";
+            waveLine = $"<color=#6EE7B7>[OK] {swatTotal} Oleadas SWAT + Pesadilla</color>";
         else if (cachedIsNightmare)
             waveLine = "<color=#FF5A5A><b>[!] RONDA PESADILLA: Eliminar Criaturas</b></color>";
         else
-            waveLine = $"<color=#93C5FD>[ ] Oleadas SWAT ({cachedWave}/2) + Pesadilla</color>";
+            waveLine = $"<color=#93C5FD>[ ] Oleadas SWAT ({cachedWave}/{swatTotal}) + Pesadilla</color>";
 
         string heliLine = cachedExtractionReady
             ? "<color=#4ADE80><b>[>] EXTRAER EN HELICÓPTERO (E)</b></color>"
@@ -1796,7 +1824,7 @@ public class GameManager : MonoBehaviour
             bandageText.color = isBleeding
                 ? new Color(1f, 0.36f, 0.32f)
                 : (current > 0 ? new Color(0.75f, 0.96f, 0.82f) : new Color(0.75f, 0.60f, 0.60f));
-            bandageText.text = $"[H] Vendas: {current}/{max}  |  [V/6] Cuchillo";
+            bandageText.text = $"[H] Vendas: {current}/{max}  |  [V/9] Cuchillo";
         }
         if (bleedingAlertText != null)
         {
@@ -1830,6 +1858,16 @@ public class GameManager : MonoBehaviour
         if (grenadeText == null) return;
 
         grenadeText.text = $"[G] Granadas: {current}/{max}";
+    }
+
+    public void ShowIntermissionHUD(int nextWave, int swatTotal, int secondsLeft)
+    {
+        if (waveText == null)
+            EnsureHUDElements();
+        if (waveText == null) return;
+
+        waveText.color = new Color(0.45f, 1f, 0.65f);
+        waveText.text = $"DESCANSO: {secondsLeft}s  |  Sig. Oleada {nextWave}/{swatTotal}  |  [F] Listo";
     }
 
     public void ShowNightmareCountdownHUD(int secondsLeft)
@@ -1874,8 +1912,9 @@ public class GameManager : MonoBehaviour
         }
         else
         {
+            int swatTotal = Mathf.Max(1, totalWaves - 1);
             waveText.color = new Color(0.85f, 0.95f, 1f);
-            waveText.text = $"Oleada SWAT {wave}/2  |  SWAT: {enemiesLeft}";
+            waveText.text = $"Oleada SWAT {wave}/{swatTotal}  |  SWAT: {enemiesLeft}";
         }
     }
 

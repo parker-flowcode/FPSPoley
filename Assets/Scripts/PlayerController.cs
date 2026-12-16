@@ -145,7 +145,8 @@ public class PlayerController : MonoBehaviour
         Vector3 moveDir = (transform.right * inputX + transform.forward * inputZ);
         if (moveDir.sqrMagnitude > 1f) moveDir.Normalize();
 
-        float targetSpeed = isCrouching ? crouchSpeed : (wantsSprint ? sprintSpeed : walkSpeed);
+        float speedMult = PlayerUpgrades.Instance != null ? PlayerUpgrades.Instance.SpeedMultiplier : 1f;
+        float targetSpeed = (isCrouching ? crouchSpeed : (wantsSprint ? sprintSpeed : walkSpeed)) * speedMult;
         Vector3 targetHorizVel = moveDir * targetSpeed;
         float accel = isGrounded ? groundAcceleration : airAcceleration;
         horizontalVelocity = Vector3.MoveTowards(horizontalVelocity, targetHorizVel, accel * targetSpeed * dt * 0.45f + accel * dt);
@@ -170,10 +171,11 @@ public class PlayerController : MonoBehaviour
         if (GameManager.Instance != null)
             GameManager.Instance.SetCrosshairMovementSpread(Mathf.Clamp01(horizSpeed / sprintSpeed));
 
-        // Salto reactivo con Coyote Time + Jump Buffer
+        // Salto reactivo con Coyote Time + Jump Buffer + mejora de Botas Tácticas
         if (jumpBufferTimer > 0f && coyoteTimer > 0f)
         {
-            verticalVelocity = Mathf.Sqrt(jumpHeight * -2f * gravity);
+            float jumpMult = PlayerUpgrades.Instance != null ? PlayerUpgrades.Instance.JumpMultiplier : 1f;
+            verticalVelocity = Mathf.Sqrt(jumpHeight * jumpMult * -2f * gravity);
             coyoteTimer = 0f;
             jumpBufferTimer = 0f;
             SoundManager.Instance?.PlayJump();

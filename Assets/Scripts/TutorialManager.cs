@@ -92,7 +92,7 @@ public class TutorialManager : MonoBehaviour
             body =
                 "Arriba ves la <color=#7DD3FC><b>oleada actual</b></color> y tu <color=#FFD166><b>brújula táctica</b></color> que te guía al enemigo más cercano, el Refugio o el Helicóptero.\n\n" +
                 "- <b>1.</b> Deposita <color=#FFD166><b>30 monedas</b></color> en la Base del Refugio (puedes gastarlas en armas sin perder el progreso).\n" +
-                "- <b>2.</b> Supera las <b>2 oleadas SWAT</b> y sobrevive a la <color=#FF6B6B><b>Ronda Final Pesadilla</b></color> (cielo rojo y Criaturas del Terror) para escapar en el <b>Helicóptero</b> (<color=#FFD166><b>[E]</b></color>).",
+                "- <b>2.</b> Supera las <b>4 oleadas SWAT</b> y sobrevive a la <color=#FF6B6B><b>Ronda Final Pesadilla</b></color> (cielo rojo y Criaturas POLYGON) para escapar en el <b>Helicóptero</b> (<color=#FFD166><b>[E]</b></color>).",
             getTargets = () =>
             {
                 GameManager gm = GameManager.Instance;

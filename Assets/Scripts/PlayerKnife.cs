@@ -63,8 +63,8 @@ public class PlayerKnife : MonoBehaviour
         if (playerHealth != null && (playerHealth.IsDead || playerHealth.IsBandaging))
             return;
 
-        // Tecla 6: equipar / alternar cuchillo en mano
-        if (Keyboard.current != null && Keyboard.current.digit6Key.wasPressedThisFrame)
+        // Tecla 9: equipar / alternar cuchillo en mano (1..8 reservados al Arsenal de Armas)
+        if (Keyboard.current != null && Keyboard.current.digit9Key.wasPressedThisFrame)
         {
             if (isKnifeEquipped)
                 HolsterKnife();

@@ -187,7 +187,7 @@ public class MenuManager : MonoBehaviour
         string waveInfo = wm != null
             ? (wm.ExtractionReady
                 ? "Cima despejada"
-                : (wm.IsNightmareWave ? "Modo Pesadilla" : $"Oleada SWAT {wm.CurrentWave}/2"))
+                : (wm.IsNightmareWave ? "Modo Pesadilla" : $"Oleada SWAT {wm.CurrentWave}/{Mathf.Max(1, wm.swatWaves)}"))
             : "En combate";
 
         string diffLabel = gm.DifficultyDisplayName;

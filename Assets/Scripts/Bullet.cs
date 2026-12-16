@@ -16,6 +16,11 @@ public class Bullet : MonoBehaviour
     [HideInInspector] public Transform shooterRoot;
     [HideInInspector] public bool isSniperBullet = false;
 
+    [Header("Explosivo (Lanzacohetes)")]
+    public bool isExplosive = false;
+    public float explosionRadius = 6.5f;
+    public GameObject explosionFxPrefab;
+
     [Header("Efectos de Impacto (opcionales)")]
     public GameObject impactEffectPrefab;
     public GameObject enemyImpactEffectPrefab;
@@ -175,6 +180,34 @@ public class Bullet : MonoBehaviour
         hasImpacted = true;
 
         bool hitCharacter = false;
+
+        if (isExplosive)
+        {
+            Collider[] blastHits = Physics.OverlapSphere(hitPoint, explosionRadius, ~0, QueryTriggerInteraction.Ignore);
+            var damaged = new System.Collections.Generic.HashSet<EnemyHealth>();
+            foreach (Collider col in blastHits)
+            {
+                EnemyHealth enemy = col.GetComponentInParent<EnemyHealth>();
+                if (enemy != null && damaged.Add(enemy))
+                {
+                    float dist = Vector3.Distance(hitPoint, enemy.transform.position + Vector3.up);
+                    float falloff = Mathf.Lerp(1f, 0.35f, Mathf.Clamp01(dist / explosionRadius));
+                    enemy.RecibirDaño(damage * falloff, false, false);
+                    BloodFXManager.EnsureInstance().SpawnBloodBurst(enemy.transform.position + Vector3.up, Vector3.up, 16, heavy: true);
+                    hitCharacter = true;
+                }
+            }
+            BloodFXManager.EnsureInstance().SpawnExplosionFX(hitPoint, explosionRadius);
+            if (explosionFxPrefab != null)
+            {
+                GameObject blast = Instantiate(explosionFxPrefab, hitPoint, Quaternion.identity);
+                blast.transform.localScale = Vector3.one * 2.0f;
+                Destroy(blast, 2.5f);
+            }
+            SoundManager.Instance?.PlayExplosion(hitPoint);
+            Destroy(gameObject);
+            return;
+        }
 
         if (targetTag == "Enemy")
         {

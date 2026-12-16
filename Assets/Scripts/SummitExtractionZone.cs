@@ -79,9 +79,10 @@ public class SummitExtractionZone : MonoBehaviour
         if (waveManager != null && waveManager.AllWavesCleared && coinsPending)
             return $"Helicóptero bloqueado - Deposita {gm.targetBaseCoins} monedas en Base ({gm.totalCoinsDeposited}/{gm.targetBaseCoins})";
 
+        int swatTotal = waveManager != null ? Mathf.Max(1, waveManager.swatWaves) : 4;
         bool isNightmare = waveManager != null && waveManager.IsNightmareWave;
         string unitLabel = isNightmare ? "Criaturas" : "SWAT";
-        string roundLabel = isNightmare ? "Modo Pesadilla" : $"Oleada SWAT {currentWave}/2";
+        string roundLabel = isNightmare ? "Modo Pesadilla" : $"Oleada SWAT {currentWave}/{swatTotal}";
         return $"Helicóptero bloqueado - Despeja {roundLabel} ({remaining} {unitLabel}) y deposita {gm?.targetBaseCoins ?? 30} monedas";
     }
 
@@ -101,10 +102,11 @@ public class SummitExtractionZone : MonoBehaviour
             }
 
             int remaining = waveManager != null ? waveManager.AliveEnemies : 0;
+            int swatTotal = waveManager != null ? Mathf.Max(1, waveManager.swatWaves) : 4;
             bool isNightmare = waveManager != null && waveManager.IsNightmareWave;
             string msg = isNightmare
                 ? $"Aún quedan {remaining} Criaturas del Terror. ¡Sobrevive al Modo Pesadilla primero!"
-                : $"Aún quedan {remaining} SWAT. ¡Supera las 2 oleadas SWAT y la Ronda Pesadilla!";
+                : $"Aún quedan {remaining} SWAT. ¡Supera las {swatTotal} oleadas SWAT y la Ronda Pesadilla!";
             GameManager.Instance.ShowMessage(msg, 2.5f);
             return;
         }

@@ -74,6 +74,9 @@ public class WeaponManager : MonoBehaviour
             if (Keyboard.current.digit3Key.wasPressedThisFrame) TryEquipIndex(2);
             if (Keyboard.current.digit4Key.wasPressedThisFrame) TryEquipIndex(3);
             if (Keyboard.current.digit5Key.wasPressedThisFrame) TryEquipIndex(4);
+            if (Keyboard.current.digit6Key.wasPressedThisFrame) TryEquipIndex(5);
+            if (Keyboard.current.digit7Key.wasPressedThisFrame) TryEquipIndex(6);
+            if (Keyboard.current.digit8Key.wasPressedThisFrame) TryEquipIndex(7);
         }
 
         if (Mouse.current != null)
@@ -96,9 +99,18 @@ public class WeaponManager : MonoBehaviour
         if (idx < 0) return false;
 
         weapons[idx].unlocked = true;
-        weapons[idx].savedAmmo = weapons[idx].magazineSize;
+        weapons[idx].savedAmmo = -1; // Cargador lleno con bonificador de Manos Ágiles
         EquipIndex(idx);
         return true;
+    }
+
+    public void RefreshCurrentWeaponStats()
+    {
+        if (currentIndex >= 0 && currentIndex < weapons.Count)
+        {
+            weapons[currentIndex].savedAmmo = -1;
+            EquipIndex(currentIndex);
+        }
     }
 
     public void EquipById(string weaponId)
@@ -193,15 +205,20 @@ public class WeaponManager : MonoBehaviour
                 ? 0.22f
                 : (idLower.Contains("ak") ? 0.55f : 0.65f);
 
+            float magMult = PlayerUpgrades.Instance != null ? PlayerUpgrades.Instance.MagSizeMultiplier : 1f;
+            float reloadMult = PlayerUpgrades.Instance != null ? PlayerUpgrades.Instance.ReloadTimeMultiplier : 1f;
+            int effectiveMag = Mathf.Max(1, Mathf.RoundToInt(active.magazineSize * magMult));
+            float effectiveReload = Mathf.Max(0.45f, active.reloadTime * reloadMult);
+
             playerShooting.ApplyWeaponStats(
                 active.displayName,
                 active.automatic,
                 active.fireRate,
                 active.damage,
                 active.range,
-                active.magazineSize,
+                effectiveMag,
                 active.savedAmmo,
-                active.reloadTime,
+                effectiveReload,
                 active.pelletsPerShot,
                 active.spreadAngle,
                 active.bulletSpeed,

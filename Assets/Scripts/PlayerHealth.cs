@@ -117,16 +117,27 @@ public class PlayerHealth : MonoBehaviour
         float scaledDamage = cantidad * dmgMult;
         float scaledBleedChance = Mathf.Clamp01(bleedChance * bleedMult);
 
+        // El Escudo Antibalas absorbe primero el daño y evita el sangrado mientras aguante
+        bool shieldedHit = false;
+        if (PlayerUpgrades.Instance != null && PlayerUpgrades.Instance.currentShield > 0f)
+        {
+            float remainingAfterShield = PlayerUpgrades.Instance.AbsorbDamageWithShield(scaledDamage);
+            if (remainingAfterShield < scaledDamage)
+            {
+                shieldedHit = true;
+                scaledDamage = remainingAfterShield;
+                if (scaledDamage <= 0.01f) scaledBleedChance = 0f;
+            }
+        }
+
         currentHealth = Mathf.Max(0f, currentHealth - scaledDamage);
 
-        // Soltar sangre en el suelo / Terrain al recibir daño
-        BloodFXManager.EnsureInstance().SpawnGroundBloodDrip(transform.position, Mathf.Clamp(scaledDamage / 26f, 0.65f, 1.35f));
+        if (scaledDamage > 0.5f)
+            BloodFXManager.EnsureInstance().SpawnGroundBloodDrip(transform.position, Mathf.Clamp(scaledDamage / 26f, 0.65f, 1.35f));
 
-        // Indicador direccional rojo señalando hacia el atacante
         if (damageSourcePos.HasValue && GameManager.Instance != null)
             GameManager.Instance.ShowDamageDirection(damageSourcePos.Value);
 
-        // Comprobar probabilidad de provocar sangrado activo
         bool triggeredNewBleed = false;
         if (currentHealth > 0f && !isBleeding && scaledBleedChance > 0f && Random.value <= scaledBleedChance)
         {
@@ -139,13 +150,15 @@ public class PlayerHealth : MonoBehaviour
         if (GameManager.Instance != null)
         {
             GameManager.Instance.UpdateHealthHUD(currentHealth, maxHealth);
-            GameManager.Instance.FlashDamageOverlay(Mathf.Clamp(scaledDamage / 28f, 0.45f, 0.95f));
+            if (scaledDamage > 0.5f)
+                GameManager.Instance.FlashDamageOverlay(Mathf.Clamp(scaledDamage / 28f, 0.45f, 0.95f));
             GameManager.Instance.SetBleedingOverlayState(isBleeding);
             GameManager.Instance.UpdateBandageHUD(currentBandages, maxBandages, isBleeding);
         }
 
         if (currentHealth <= 0f)
         {
+            PlayerUpgrades.Instance?.ResetKillstreak();
             StartDeathSequence();
         }
         else
@@ -155,6 +168,8 @@ public class PlayerHealth : MonoBehaviour
             {
                 if (triggeredNewBleed)
                     GameManager.Instance.ShowMessage("¡ESTÁS SANGRANDO! Pulsa [H] para aplicarte una venda", 2.8f);
+                else if (shieldedHit && scaledDamage <= 0.01f)
+                    GameManager.Instance.ShowMessage($"Escudo absorbió el golpe ({PlayerUpgrades.Instance.currentShield:0}/{PlayerUpgrades.Instance.maxShield:0})", 1.2f);
                 else
                     GameManager.Instance.ShowMessage($"¡Impacto! Vida: {currentHealth:0}/{maxHealth:0}", 1.4f);
             }
@@ -290,6 +305,7 @@ public class PlayerHealth : MonoBehaviour
         isDying = true;
         isBleeding = false;
         isBandaging = false;
+        PlayerUpgrades.Instance?.ResetKillstreak();
         if (bandageCoroutine != null)
         {
             StopCoroutine(bandageCoroutine);

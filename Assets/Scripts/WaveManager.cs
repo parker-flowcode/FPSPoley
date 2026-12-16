@@ -2,6 +2,7 @@ using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.AI;
+using UnityEngine.InputSystem;
 
 /// <summary>
 /// Sistema de oleadas progresivas:
@@ -13,10 +14,11 @@ using UnityEngine.AI;
 public class WaveManager : MonoBehaviour
 {
     [Header("Configuración de Oleadas")]
-    public int totalWaves = 3;
-    public int swatWaves = 2;
-    public float timeBetweenWaves = 4f;
-    public float bonusTimePerWave = 35f;
+    public int totalWaves = 5;
+    public int swatWaves = 4;
+    public bool endlessSurvivalMode = false;
+    public float timeBetweenWaves = 15f;
+    public float bonusTimePerWave = 45f;
 
     [Header("Prefabs de Enemigos SWAT (Rondas 1 y 2)")]
     public GameObject smgEnemyPrefab;
@@ -24,8 +26,8 @@ public class WaveManager : MonoBehaviour
     public GameObject sniperEnemyPrefab;
 
     [Header("Ronda Final — Modo Pesadilla (Horror Creatures)")]
-    public float nightmareCountdownDuration = 5f;
-    public float nightmareBonusTime = 80f;
+    public float nightmareCountdownDuration = 6f;
+    public float nightmareBonusTime = 90f;
     public int nightmareCreatureCount = 8;
     public float nightmareReinforcementDelay = 9.5f;
     public List<GameObject> horrorCreaturePrefabs = new List<GameObject>();
@@ -41,6 +43,7 @@ public class WaveManager : MonoBehaviour
     private bool allWavesCleared = false;
     private bool extractionReady = false;
     private bool spawningNextWave = false;
+    private bool isIntermissionActive = false;
     private bool nightmareReinforcementsPending = false;
     private Transform squadContainer;
 
@@ -49,6 +52,7 @@ public class WaveManager : MonoBehaviour
     public int AliveEnemies => aliveEnemies;
     public bool AllWavesCleared => allWavesCleared;
     public bool ExtractionReady => extractionReady;
+    public bool IsIntermission => isIntermissionActive;
     public bool IsNightmareWave => currentWave > swatWaves;
 
     void OnEnable()
@@ -120,6 +124,14 @@ public class WaveManager : MonoBehaviour
                 NightmareAtmosphereController.Instance?.SetNightmareIntensity(0f, 3.2f);
                 allWavesCleared = true;
                 CheckAndUnlockExtractionIfReady();
+
+                // Si el modo Supervivencia Infinita está activo, reabastecer cofres y lanzar nueva oleada escalada
+                if (endlessSurvivalMode)
+                {
+                    foreach (LootChest ch in FindObjectsByType<LootChest>(FindObjectsSortMode.None))
+                        if (ch != null) ch.ResetChest();
+                    StartCoroutine(SpawnSwatWaveRoutine(currentWave + 1, true));
+                }
             }
         }
     }
@@ -148,17 +160,60 @@ public class WaveManager : MonoBehaviour
 
         if (giveBonus && GameManager.Instance != null)
         {
+            isIntermissionActive = true;
             GameManager.Instance.AddBonusTime(bonusTimePerWave);
-            GameManager.Instance.ShowMessage(
-                $"¡OLEADA SWAT {currentWave}/{swatWaves} SUPERADA! +{bonusTimePerWave:0}s\nSegundo escuadrón SWAT en camino...",
-                timeBetweenWaves
+            GameManager.Instance.ShowCombatCallout(
+                $"¡OLEADA SWAT {currentWave}/{swatWaves} SUPERADA!",
+                $"+{bonusTimePerWave:0}s DE TIEMPO  |  DESCANSO TÁCTICO: REABASTÉCETE EN EL REFUGIO",
+                new Color(0.28f, 0.92f, 0.56f),
+                3.4f
             );
-        }
+            GameManager.Instance.ShowMessage(
+                $"Descanso táctico ({timeBetweenWaves:0}s): deposita monedas, compra armas/mejoras y cúrate. Pulsa [F] para empezar ya.",
+                4.2f
+            );
 
-        yield return new WaitForSeconds(timeBetweenWaves);
+            float waitRemaining = Mathf.Max(5f, timeBetweenWaves);
+            int lastShownSec = -1;
+            while (waitRemaining > 0f)
+            {
+                if (GameManager.Instance != null && GameManager.Instance.IsGameOver)
+                {
+                    isIntermissionActive = false;
+                    spawningNextWave = false;
+                    yield break;
+                }
+
+                if (GameManager.Instance == null || GameManager.Instance.IsGameplayActive)
+                {
+                    if (Keyboard.current != null && Keyboard.current.fKey.wasPressedThisFrame)
+                    {
+                        SoundManager.Instance?.PlayUIClick(1.2f);
+                        break;
+                    }
+
+                    waitRemaining -= Time.deltaTime;
+                    int sec = Mathf.CeilToInt(waitRemaining);
+                    if (sec != lastShownSec && sec > 0)
+                    {
+                        lastShownSec = sec;
+                        GameManager.Instance?.ShowIntermissionHUD(nextWave, swatWaves, sec);
+                        if (sec <= 3)
+                            SoundManager.Instance?.PlayNightmareCountdownTick(sec);
+                    }
+                }
+                yield return null;
+            }
+            isIntermissionActive = false;
+        }
+        else
+        {
+            yield return new WaitForSeconds(1.5f);
+        }
 
         if (GameManager.Instance != null && GameManager.Instance.IsGameOver)
         {
+            isIntermissionActive = false;
             spawningNextWave = false;
             yield break;
         }
@@ -177,8 +232,48 @@ public class WaveManager : MonoBehaviour
     {
         spawningNextWave = true;
 
+        // Descanso táctico previo al Modo Pesadilla para reabastecerse y equiparse antes de la ronda final
         if (GameManager.Instance != null)
+        {
+            isIntermissionActive = true;
             GameManager.Instance.AddBonusTime(nightmareBonusTime);
+            GameManager.Instance.ShowCombatCallout(
+                "¡TODAS LAS OLEADAS SWAT SUPERADAS!",
+                $"+{nightmareBonusTime:0}s  |  PREPÁRATE PARA EL MODO PESADILLA ({timeBetweenWaves:0}s)  |  [F] LISTO",
+                new Color(1f, 0.72f, 0.22f),
+                3.6f
+            );
+
+            float prepWait = Mathf.Max(8f, timeBetweenWaves);
+            int lastSec = -1;
+            while (prepWait > 0f)
+            {
+                if (GameManager.Instance.IsGameOver)
+                {
+                    isIntermissionActive = false;
+                    spawningNextWave = false;
+                    yield break;
+                }
+                if (GameManager.Instance.IsGameplayActive)
+                {
+                    if (Keyboard.current != null && Keyboard.current.fKey.wasPressedThisFrame)
+                    {
+                        SoundManager.Instance?.PlayUIClick(1.2f);
+                        break;
+                    }
+                    prepWait -= Time.deltaTime;
+                    int s = Mathf.CeilToInt(prepWait);
+                    if (s != lastSec && s > 0)
+                    {
+                        lastSec = s;
+                        GameManager.Instance.ShowIntermissionHUD(totalWaves, totalWaves, s);
+                        if (s <= 3) SoundManager.Instance?.PlayNightmareCountdownTick(s);
+                    }
+                }
+                yield return null;
+            }
+            isIntermissionActive = false;
+        }
 
         // Activar transformación roja del cielo, niebla, sol y post-procesado durante la cuenta atrás
         NightmareAtmosphereController.EnsureInstance().SetNightmareIntensity(1f, nightmareCountdownDuration);
@@ -270,24 +365,48 @@ public class WaveManager : MonoBehaviour
     {
         if (spawnPoints.Count == 0) return;
 
-        int count = wave == 1 ? 9 : 11;
+        // Barajado aleatorio Fisher-Yates + filtro de distancia al jugador (>= 12m) para que NUNCA salgan en el mismo sitio
+        Transform playerTr = FindFirstObjectByType<PlayerController>()?.transform;
+        List<Vector3> shuffled = new List<Vector3>();
+        foreach (Vector3 pt in spawnPoints)
+        {
+            if (playerTr == null || Vector3.Distance(pt, playerTr.position) >= 12f)
+                shuffled.Add(pt);
+        }
+        if (shuffled.Count == 0)
+            shuffled.AddRange(spawnPoints);
+
+        for (int k = shuffled.Count - 1; k > 0; k--)
+        {
+            int swapIdx = Random.Range(0, k + 1);
+            Vector3 tmp = shuffled[k];
+            shuffled[k] = shuffled[swapIdx];
+            shuffled[swapIdx] = tmp;
+        }
+
+        // Reabastecer cofres de botín cada 2 rondas para incentivar la exploración
+        if (wave % 2 == 1 && wave > 1)
+        {
+            foreach (LootChest ch in FindObjectsByType<LootChest>(FindObjectsSortMode.None))
+                if (ch != null) ch.ResetChest();
+        }
+
+        int count = Mathf.Min(16, 7 + wave * 2);
 
         for (int i = 0; i < count; i++)
         {
-            int ptIdx = i % spawnPoints.Count;
-            Vector3 basePos = spawnPoints[ptIdx];
-            if (i >= spawnPoints.Count)
-            {
-                float angle = i * 1.7f;
-                basePos += new Vector3(Mathf.Cos(angle) * 2.2f, 0f, Mathf.Sin(angle) * 2.2f);
-            }
+            Vector3 basePos = shuffled[i % shuffled.Count];
+            // Ligera variación aleatoria dentro de la zona para evitar posiciones robóticas
+            float randAngle = Random.Range(0f, Mathf.PI * 2f);
+            float randDist = Random.Range(0.5f, 2.4f);
+            basePos += new Vector3(Mathf.Cos(randAngle) * randDist, 0f, Mathf.Sin(randAngle) * randDist);
 
             GameObject prefab = ChooseSwatPrefabForWave(wave, i, count);
             if (prefab == null) continue;
 
             Vector3 spawnPos = basePos;
             if (NavMesh.SamplePosition(basePos, out NavMeshHit hit, 5f, NavMesh.AllAreas) &&
-                Mathf.Abs(hit.position.y - basePos.y) <= 1.5f)
+                Mathf.Abs(hit.position.y - basePos.y) <= 1.8f)
             {
                 spawnPos = hit.position;
             }
@@ -295,21 +414,21 @@ public class WaveManager : MonoBehaviour
             GameObject enemy = Instantiate(prefab, spawnPos, Quaternion.identity, squadContainer);
             enemy.name = $"SWAT_R{wave}_{i + 1}";
 
-            // Oleada 2 más dura: +18% vida y ligera mayor agresividad para obligar a mejorar armas
             if (wave >= 2)
             {
+                float waveScale = 1f + (wave - 1) * 0.14f;
                 EnemyHealth eh = enemy.GetComponent<EnemyHealth>();
                 if (eh != null)
                 {
-                    eh.maxSalud = Mathf.Round(eh.maxSalud * 1.18f);
+                    eh.maxSalud = Mathf.Round(eh.maxSalud * waveScale);
                     eh.salud = eh.maxSalud;
-                    eh.coinReward += 1;
+                    eh.coinReward += (wave - 1);
                 }
                 EnemyAI eai = enemy.GetComponent<EnemyAI>();
                 if (eai != null)
                 {
-                    eai.bulletDamage = Mathf.Round(eai.bulletDamage * 1.18f);
-                    eai.fireInterval = Mathf.Max(0.75f, eai.fireInterval * 0.90f);
+                    eai.bulletDamage = Mathf.Round(eai.bulletDamage * (1f + (wave - 1) * 0.10f));
+                    eai.fireInterval = Mathf.Max(0.70f, eai.fireInterval * Mathf.Pow(0.93f, wave - 1));
                 }
             }
 

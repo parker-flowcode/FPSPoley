@@ -11,8 +11,9 @@ public class BloodFXManager : MonoBehaviour
 {
     public static BloodFXManager Instance { get; private set; }
 
-    [Header("Rendimiento (Pool de Manchas)")]
+    [Header("Rendimiento y VFX POLYGON")]
     public int maxGroundStains = 90;
+    public GameObject polygonBloodPrefab;
 
     private Material bloodStainMat;
     private Material bloodParticleMat;
@@ -121,7 +122,7 @@ public class BloodFXManager : MonoBehaviour
 
         Vector3 dir = hitNormal.sqrMagnitude > 0.001f ? hitNormal.normalized : Vector3.up;
 
-        // 1. Partículas de gotas de sangre con gravedad
+        // 1. Partículas de gotas de sangre URP + fragmentos POLYGON en 3D con gravedad
         GameObject fxObj = new GameObject("BloodBurstFX");
         fxObj.transform.position = hitPos;
         fxObj.transform.rotation = Quaternion.LookRotation(dir);
@@ -132,19 +133,19 @@ public class BloodFXManager : MonoBehaviour
         main.loop = false;
         main.startLifetime = new ParticleSystem.MinMaxCurve(0.28f, heavy ? 0.72f : 0.50f);
         main.startSpeed = new ParticleSystem.MinMaxCurve(heavy ? 2.4f : 1.5f, heavy ? 6.8f : 4.6f);
-        main.startSize = new ParticleSystem.MinMaxCurve(heavy ? 0.09f : 0.06f, heavy ? 0.22f : 0.15f);
-        main.startColor = new ParticleSystem.MinMaxGradient(new Color(0.55f, 0.02f, 0.03f, 0.96f), new Color(0.24f, 0.008f, 0.012f, 0.92f));
+        main.startSize = new ParticleSystem.MinMaxCurve(heavy ? 0.11f : 0.07f, heavy ? 0.24f : 0.16f);
+        main.startColor = new ParticleSystem.MinMaxGradient(new Color(0.75f, 0.03f, 0.04f, 0.98f), new Color(0.32f, 0.01f, 0.015f, 0.95f));
         main.gravityModifier = 1.65f;
         main.simulationSpace = ParticleSystemSimulationSpace.World;
-        main.maxParticles = dropletCount + 8;
+        main.maxParticles = dropletCount + 12;
 
         var emission = ps.emission;
         emission.rateOverTime = 0f;
-        emission.SetBursts(new[] { new ParticleSystem.Burst(0f, (short)Mathf.Clamp(dropletCount, 6, 36)) });
+        emission.SetBursts(new[] { new ParticleSystem.Burst(0f, (short)Mathf.Clamp(dropletCount, 8, 40)) });
 
         var shape = ps.shape;
         shape.shapeType = ParticleSystemShapeType.Cone;
-        shape.angle = heavy ? 42f : 32f;
+        shape.angle = heavy ? 46f : 34f;
         shape.radius = 0.08f;
 
         var sizeOverLife = ps.sizeOverLifetime;
@@ -159,6 +160,9 @@ public class BloodFXManager : MonoBehaviour
         ps.Play();
         Destroy(fxObj, 1.3f);
 
+        // 1b. Estallido extra de cubitos POLYGON rojos (100% URP, sin shaders negros)
+        SpawnPolygonBloodChunks(hitPos, dir, heavy ? 9 : 4);
+
         // 2. Proyectar mancha de sangre en el suelo debajo del impacto
         Vector3 groundOrigin = hitPos + Vector3.up * 0.45f + new Vector3(Random.Range(-0.35f, 0.35f), 0f, Random.Range(-0.35f, 0.35f));
         TryProjectStain(groundOrigin, Vector3.down, 4.5f, heavy ? Random.Range(1.05f, 1.65f) : Random.Range(0.55f, 0.95f));
@@ -169,6 +173,113 @@ public class BloodFXManager : MonoBehaviour
             Vector3 sprayDir = (-dir + Vector3.down * 0.45f).normalized;
             TryProjectStain(hitPos, sprayDir, 3.8f, Random.Range(0.85f, 1.40f));
         }
+    }
+
+    /// <summary>
+    /// Estallido de fragmentos geométricos POLYGON de sangre (cubos facetados en URP).
+    /// </summary>
+    private void SpawnPolygonBloodChunks(Vector3 hitPos, Vector3 dir, int count)
+    {
+        GameObject chunkFx = new GameObject("PolygonBloodChunks");
+        chunkFx.transform.position = hitPos;
+        chunkFx.transform.rotation = Quaternion.LookRotation(dir);
+
+        ParticleSystem ps = chunkFx.AddComponent<ParticleSystem>();
+        var main = ps.main;
+        main.duration = 0.45f;
+        main.loop = false;
+        main.startLifetime = new ParticleSystem.MinMaxCurve(0.25f, 0.55f);
+        main.startSpeed = new ParticleSystem.MinMaxCurve(2.5f, 6.2f);
+        main.startSize = new ParticleSystem.MinMaxCurve(0.05f, 0.11f);
+        main.startRotation3D = true;
+        main.startColor = new ParticleSystem.MinMaxGradient(new Color(0.82f, 0.05f, 0.06f), new Color(0.45f, 0.02f, 0.02f));
+        main.gravityModifier = 2.0f;
+        main.simulationSpace = ParticleSystemSimulationSpace.World;
+
+        var emission = ps.emission;
+        emission.rateOverTime = 0f;
+        emission.SetBursts(new[] { new ParticleSystem.Burst(0f, (short)count) });
+
+        var shape = ps.shape;
+        shape.shapeType = ParticleSystemShapeType.Cone;
+        shape.angle = 45f;
+        shape.radius = 0.06f;
+
+        var rend = chunkFx.GetComponent<ParticleSystemRenderer>();
+        if (rend != null)
+        {
+            rend.renderMode = ParticleSystemRenderMode.Mesh;
+            GameObject tmp = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            rend.mesh = tmp.GetComponent<MeshFilter>().sharedMesh;
+            Destroy(tmp);
+            Shader lit = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Universal Render Pipeline/Unlit");
+            if (lit != null)
+            {
+                Material m = new Material(lit);
+                if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", new Color(0.75f, 0.04f, 0.05f));
+                rend.material = m;
+            }
+        }
+        ps.Play();
+        Destroy(chunkFx, 1.1f);
+    }
+
+    /// <summary>
+    /// Explosión vibrante estilo POLYGON 100% URP para Lanzacohetes (fuego + humo + flash de luz).
+    /// </summary>
+    public void SpawnExplosionFX(Vector3 pos, float radius = 6.5f)
+    {
+        InitializeResources();
+
+        GameObject root = new GameObject("PolygonExplosionFX");
+        root.transform.position = pos;
+
+        // Flash de luz naranja intenso
+        Light flash = root.AddComponent<Light>();
+        flash.type = LightType.Point;
+        flash.color = new Color(1f, 0.52f, 0.12f);
+        flash.intensity = 10f;
+        flash.range = radius * 2.2f;
+
+        ParticleSystem ps = root.AddComponent<ParticleSystem>();
+        var main = ps.main;
+        main.duration = 0.65f;
+        main.loop = false;
+        main.startLifetime = new ParticleSystem.MinMaxCurve(0.35f, 0.85f);
+        main.startSpeed = new ParticleSystem.MinMaxCurve(3.5f, 11.5f);
+        main.startSize = new ParticleSystem.MinMaxCurve(0.35f, 0.95f);
+        main.startColor = new ParticleSystem.MinMaxGradient(new Color(1f, 0.72f, 0.14f, 0.95f), new Color(1f, 0.22f, 0.05f, 0.95f));
+        main.gravityModifier = 0.35f;
+        main.simulationSpace = ParticleSystemSimulationSpace.World;
+
+        var emission = ps.emission;
+        emission.rateOverTime = 0f;
+        emission.SetBursts(new[] { new ParticleSystem.Burst(0f, 38) });
+
+        var shape = ps.shape;
+        shape.shapeType = ParticleSystemShapeType.Sphere;
+        shape.radius = 0.4f;
+
+        var colLife = ps.colorOverLifetime;
+        colLife.enabled = true;
+        Gradient g = new Gradient();
+        g.SetKeys(
+            new[] { new GradientColorKey(new Color(1f, 0.85f, 0.25f), 0f), new GradientColorKey(new Color(1f, 0.30f, 0.06f), 0.45f), new GradientColorKey(new Color(0.18f, 0.16f, 0.16f), 1f) },
+            new[] { new GradientAlphaKey(1f, 0f), new GradientAlphaKey(0.85f, 0.55f), new GradientAlphaKey(0f, 1f) }
+        );
+        colLife.color = g;
+
+        var rend = root.GetComponent<ParticleSystemRenderer>();
+        Shader sh = Shader.Find("Universal Render Pipeline/Particles/Unlit") ?? Shader.Find("Universal Render Pipeline/Unlit");
+        if (rend != null && sh != null)
+        {
+            Material m = CreateTransparentMaterial(sh, CreateSoftCircleTexture(64, Color.white));
+            rend.material = m;
+        }
+
+        ps.Play();
+        Destroy(flash, 0.22f);
+        Destroy(root, 1.5f);
     }
 
     /// <summary>
