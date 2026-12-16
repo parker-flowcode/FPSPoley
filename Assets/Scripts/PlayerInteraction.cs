@@ -7,12 +7,14 @@ public class PlayerInteraction : MonoBehaviour
     public LayerMask interactableLayer;
 
     private WeaponManager weaponManager;
+    private Camera cachedMainCamera;
 
     void Start()
     {
         weaponManager = GetComponentInParent<WeaponManager>();
         if (weaponManager == null)
             weaponManager = FindFirstObjectByType<WeaponManager>();
+        cachedMainCamera = Camera.main;
     }
 
     void Update()
@@ -23,19 +25,29 @@ public class PlayerInteraction : MonoBehaviour
             return;
         }
 
-        Transform rayOrigin = Camera.main != null ? Camera.main.transform : transform;
+        if (cachedMainCamera == null) cachedMainCamera = Camera.main;
+        Transform rayOrigin = cachedMainCamera != null ? cachedMainCamera.transform : transform;
         Ray ray = new Ray(rayOrigin.position, rayOrigin.forward);
         Debug.DrawRay(ray.origin, ray.direction * range, Color.red);
 
-        if (Physics.Raycast(ray, out RaycastHit hit, range, interactableLayer, QueryTriggerInteraction.Collide))
+        RaycastHit[] hits = Physics.RaycastAll(ray, range, interactableLayer, QueryTriggerInteraction.Collide);
+        if (hits.Length > 1)
+            System.Array.Sort(hits, (a, b) => a.distance.CompareTo(b.distance));
+
+        bool ePressed = Keyboard.current != null && Keyboard.current.eKey.wasPressedThisFrame;
+
+        foreach (RaycastHit hit in hits)
         {
+            if (hit.collider == null || hit.collider.transform.IsChildOf(transform.root))
+                continue;
+
             DepositBox box = hit.collider.GetComponentInParent<DepositBox>();
             if (box != null)
             {
                 if (GameManager.Instance != null)
                     GameManager.Instance.SetInteractPrompt("Pulsa E: Guardar monedas en el Refugio");
 
-                if (Keyboard.current != null && Keyboard.current.eKey.wasPressedThisFrame)
+                if (ePressed)
                     box.DepositCoins();
                 return;
             }
@@ -46,7 +58,7 @@ public class PlayerInteraction : MonoBehaviour
                 if (GameManager.Instance != null)
                     GameManager.Instance.SetInteractPrompt(stand.GetPrompt(weaponManager));
 
-                if (Keyboard.current != null && Keyboard.current.eKey.wasPressedThisFrame)
+                if (ePressed)
                     stand.Interact(weaponManager);
                 return;
             }
@@ -57,7 +69,7 @@ public class PlayerInteraction : MonoBehaviour
                 if (GameManager.Instance != null)
                     GameManager.Instance.SetInteractPrompt(extraction.GetPrompt());
 
-                if (Keyboard.current != null && Keyboard.current.eKey.wasPressedThisFrame)
+                if (ePressed)
                     extraction.Interact();
                 return;
             }
@@ -68,19 +80,8 @@ public class PlayerInteraction : MonoBehaviour
                 if (GameManager.Instance != null)
                     GameManager.Instance.SetInteractPrompt(chest.GetPrompt());
 
-                if (Keyboard.current != null && Keyboard.current.eKey.wasPressedThisFrame)
+                if (ePressed)
                     chest.Interact(gameObject);
-                return;
-            }
-
-            TacticalElevator elevator = hit.collider.GetComponentInParent<TacticalElevator>();
-            if (elevator != null)
-            {
-                if (GameManager.Instance != null)
-                    GameManager.Instance.SetInteractPrompt(elevator.GetPrompt());
-
-                if (Keyboard.current != null && Keyboard.current.eKey.wasPressedThisFrame)
-                    elevator.Interact(gameObject);
                 return;
             }
 
@@ -90,7 +91,7 @@ public class PlayerInteraction : MonoBehaviour
                 if (GameManager.Instance != null)
                     GameManager.Instance.SetInteractPrompt(upgradeStand.GetPrompt());
 
-                if (Keyboard.current != null && Keyboard.current.eKey.wasPressedThisFrame)
+                if (ePressed)
                     upgradeStand.Interact();
                 return;
             }

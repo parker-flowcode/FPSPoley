@@ -47,12 +47,18 @@ public class WeaponManager : MonoBehaviour
 
     private int currentIndex = -1;
     private PlayerKnife playerKnife;
+    private PlayerHealth playerHealth;
+    private PlayerGrenade playerGrenade;
+
+    public int CurrentIndex => currentIndex;
 
     void Start()
     {
         if (playerShooting == null)
             playerShooting = GetComponent<PlayerShooting>();
         playerKnife = GetComponent<PlayerKnife>();
+        playerHealth = GetComponent<PlayerHealth>();
+        playerGrenade = GetComponent<PlayerGrenade>();
 
         // Asegurar que la primera arma esté desbloqueada
         if (weapons.Count > 0)
@@ -65,6 +71,12 @@ public class WeaponManager : MonoBehaviour
     void Update()
     {
         if (GameManager.Instance != null && !GameManager.Instance.IsGameplayActive)
+            return;
+
+        if (playerHealth != null && (playerHealth.IsDead || playerHealth.IsBandaging))
+            return;
+
+        if (playerGrenade != null && playerGrenade.IsThrowing)
             return;
 
         if (Keyboard.current != null)
@@ -85,6 +97,11 @@ public class WeaponManager : MonoBehaviour
             if (scroll > 0.1f) SwitchRelative(1);
             else if (scroll < -0.1f) SwitchRelative(-1);
         }
+    }
+
+    public bool HasWeaponSlot(string weaponId)
+    {
+        return weapons.Exists(w => w.weaponId == weaponId);
     }
 
     public bool HasWeapon(string weaponId)
@@ -122,6 +139,7 @@ public class WeaponManager : MonoBehaviour
     public bool RefillAllWeaponsAmmo()
     {
         bool refilledAny = false;
+        float magMult = PlayerUpgrades.Instance != null ? PlayerUpgrades.Instance.MagSizeMultiplier : 1f;
         for (int i = 0; i < weapons.Count; i++)
         {
             if (!weapons[i].unlocked) continue;
@@ -130,10 +148,14 @@ public class WeaponManager : MonoBehaviour
                 if (playerShooting.RefillCurrentMagazine())
                     refilledAny = true;
             }
-            else if (weapons[i].savedAmmo >= 0 && weapons[i].savedAmmo < weapons[i].magazineSize)
+            else
             {
-                weapons[i].savedAmmo = weapons[i].magazineSize;
-                refilledAny = true;
+                int effectiveMag = Mathf.Max(1, Mathf.RoundToInt(weapons[i].magazineSize * magMult));
+                if (weapons[i].savedAmmo >= 0 && weapons[i].savedAmmo < effectiveMag)
+                {
+                    weapons[i].savedAmmo = effectiveMag;
+                    refilledAny = true;
+                }
             }
         }
         return refilledAny;
@@ -150,7 +172,7 @@ public class WeaponManager : MonoBehaviour
         }
         if (index == currentIndex)
         {
-            if (playerKnife != null && playerKnife.IsKnifeEquipped)
+            if (playerKnife != null && playerKnife.IsBlockingFirearm)
                 playerKnife.HolsterKnife();
             return;
         }
@@ -175,7 +197,7 @@ public class WeaponManager : MonoBehaviour
 
     private void EquipIndex(int index)
     {
-        if (playerKnife != null && playerKnife.IsKnifeEquipped)
+        if (playerKnife != null && playerKnife.IsBlockingFirearm)
             playerKnife.HolsterKnife();
 
         if (currentIndex >= 0 && currentIndex < weapons.Count && playerShooting != null)

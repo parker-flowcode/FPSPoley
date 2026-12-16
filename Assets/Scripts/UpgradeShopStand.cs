@@ -35,7 +35,7 @@ public class UpgradeShopStand : MonoBehaviour
         {
             if (upg != null && upg.currentShield >= upg.maxShield)
                 return "Escudo Antibalas al MÁXIMO (100/100)";
-            return $"Pulsa E: Recargar Escudo 100% ({baseCost / 2} monedas)";
+            return $"Pulsa E: Recargar Escudo 100% ({GetShieldRefillCost()} monedas)";
         }
 
         if (level >= 2)
@@ -51,7 +51,7 @@ public class UpgradeShopStand : MonoBehaviour
         if (gm == null || upg == null) return;
 
         int level = GetCurrentLevel(upg);
-        int cost = (perkType == PerkType.EscudoAntibalas && level >= 2) ? Mathf.Max(3, baseCost / 2) : GetCost(level);
+        int cost = (perkType == PerkType.EscudoAntibalas && level >= 2) ? GetShieldRefillCost() : GetCost(level);
 
         if (perkType == PerkType.EscudoAntibalas && level >= 2 && upg.currentShield >= upg.maxShield)
         {
@@ -64,7 +64,7 @@ public class UpgradeShopStand : MonoBehaviour
             return;
         }
 
-        if (!gm.SpendDepositedCoins(cost))
+        if (gm.depositedCoins < cost)
         {
             gm.ShowMessage($"Necesitas {cost} monedas en Base (tienes {gm.depositedCoins})", 2f);
             return;
@@ -82,7 +82,7 @@ public class UpgradeShopStand : MonoBehaviour
                 break;
         }
 
-        if (ok)
+        if (ok && gm.SpendDepositedCoins(cost))
         {
             SoundManager.Instance?.PlayBuyWeapon();
             gm.ShowCombatCallout($"¡MEJORA: {GetPerkName().ToUpperInvariant()}!", GetBenefitDescription(GetCurrentLevel(upg)), new Color(0.28f, 0.78f, 1f), 2.3f);
@@ -101,6 +101,8 @@ public class UpgradeShopStand : MonoBehaviour
             default: return 0;
         }
     }
+
+    private int GetShieldRefillCost() => Mathf.Max(3, baseCost / 2);
 
     private int GetCost(int currentLevel) => baseCost + currentLevel * 6;
 

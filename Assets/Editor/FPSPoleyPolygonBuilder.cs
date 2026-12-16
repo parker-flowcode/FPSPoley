@@ -69,9 +69,6 @@ public static class FPSPoleyPolygonBuilder
         spawns.AddRange(BuildEastRadioWing());    // X = +22..+36
         spawns.AddRange(BuildNorthVerticalHQ(out Vector3 summitCenter)); // Z = +16..+36 (20x20m, 3 plantas + Helipuerto a Y=12)
 
-        // 8. Ascensor Táctico POLYGON (Planta 0 Base Cuartel <-> Planta 2 <-> Azotea Helipuerto)
-        BuildPolygonElevator();
-
         // 9. 6 Cofres de Botín Animados en posiciones limpias y visibles
         int chestCount = SpawnCleanLootChests(summitCenter);
 
@@ -144,6 +141,8 @@ public static class FPSPoleyPolygonBuilder
         GameObject world = new GameObject("MundoPolygon_Terreno");
 
         // Materiales limpios POLYGON (tierra/hierba táctica + asfalto patio)
+        if (!AssetDatabase.IsValidFolder("Assets/Prefabs"))
+            AssetDatabase.CreateFolder("Assets", "Prefabs");
         if (!AssetDatabase.IsValidFolder("Assets/Prefabs/Pickups"))
             AssetDatabase.CreateFolder("Assets/Prefabs", "Pickups");
 
@@ -155,13 +154,16 @@ public static class FPSPoleyPolygonBuilder
         CreateBox(world.transform, "SueloBase_Valle", new Vector3(0f, -0.5f, 0f), new Vector3(140f, 1f, 140f), groundMat);
 
         // Pavimento táctico del Refugio, Patio Central y Caminos (Y = 0.02m, 0 Z-fighting)
-        CreateBox(world.transform, "Pavimento_Refugio", new Vector3(0f, -0.02f, -34f), new Vector3(34f, 0.08f, 16f), courtyardMat);
+        CreateBox(world.transform, "Pavimento_Refugio", new Vector3(0f, -0.02f, -35f), new Vector3(36f, 0.08f, 18f), courtyardMat);
         CreateBox(world.transform, "Pavimento_PatioCentral", new Vector3(0f, -0.02f, -7f), new Vector3(34f, 0.08f, 34f), courtyardMat);
         CreateBox(world.transform, "Camino_Norte", new Vector3(0f, -0.01f, 12f), new Vector3(10f, 0.08f, 14f), roadMat);
         CreateBox(world.transform, "Camino_Oeste", new Vector3(-22f, -0.01f, -2f), new Vector3(16f, 0.08f, 8f), roadMat);
         CreateBox(world.transform, "Camino_Este", new Vector3(22f, -0.01f, -2f), new Vector3(16f, 0.08f, 8f), roadMat);
 
-        // Límites invisibles del valle (en +-48m) para que el jugador nunca se salga del mapa
+        // Muralla perimetral militar POLYGON 360° bien marcada en +-47m (muros, pilares, torres de esquina y barreras)
+        BuildPerimeterFortressWall(world.transform);
+
+        // Límites invisibles de seguridad detrás de la muralla (+-49m) para evitar cualquier salida por salto/glitch
         CreateInvisibleWall(world.transform, "Limite_Norte", new Vector3(0f, 15f, 49f), new Vector3(100f, 30f, 2f));
         CreateInvisibleWall(world.transform, "Limite_Sur", new Vector3(0f, 15f, -49f), new Vector3(100f, 30f, 2f));
         CreateInvisibleWall(world.transform, "Limite_Este", new Vector3(49f, 15f, 0f), new Vector3(2f, 30f, 100f));
@@ -189,19 +191,19 @@ public static class FPSPoleyPolygonBuilder
             }
         }
 
-        // Árboles y rocas POLYGON solo en el borde verde (radio 42-46m -> nunca bloquean caminos ni edificios!)
+        // Árboles y rocas POLYGON bien separados de la muralla (+-47m) y de los edificios
         string[] trees = { "SM_Generic_Tree_01.prefab", "SM_Generic_Tree_02.prefab", "SM_Generic_Tree_03.prefab", "SM_Generic_Tree_04.prefab" };
         string[] rocks = { "SM_Generic_Small_Rocks_01.prefab", "SM_Generic_Small_Rocks_02.prefab", "SM_Generic_Small_Rocks_03.prefab" };
         Vector3[] borderSpots =
         {
-            new Vector3(-43, 0, -40), new Vector3(-28, 0, -43), new Vector3(28, 0, -43), new Vector3(43, 0, -40),
-            new Vector3(-44, 0, -24), new Vector3(-44, 0,  26), new Vector3(44, 0, -24), new Vector3(44, 0,  26),
-            new Vector3(-36, 0,  42), new Vector3(-20, 0,  43), new Vector3(20, 0,  43), new Vector3(36, 0,  42)
+            new Vector3(-39, 0, -39), new Vector3(-24, 0, -40), new Vector3(24, 0, -40), new Vector3(39, 0, -39),
+            new Vector3(-40, 0, -24), new Vector3(-40, 0,  26), new Vector3(40, 0, -24), new Vector3(40, 0,  26),
+            new Vector3(-36, 0,  40), new Vector3(-20, 0,  40), new Vector3(20, 0,  40), new Vector3(36, 0,  40)
         };
         for (int i = 0; i < borderSpots.Length; i++)
         {
             PlacePrefabBottomAt(SyntyStarter + trees[i % trees.Length], $"Arbol_{i + 1}", borderSpots[i], Quaternion.Euler(0f, i * 53f, 0f), Vector3.one * 1.15f, world.transform, addCollider: true);
-            PlacePrefabBottomAt(SyntyStarter + rocks[i % rocks.Length], $"Roca_{i + 1}", borderSpots[i] + new Vector3(2.2f, 0f, -1.5f), Quaternion.Euler(0f, i * 31f, 0f), Vector3.one * 1.1f, world.transform, addCollider: true);
+            PlacePrefabBottomAt(SyntyStarter + rocks[i % rocks.Length], $"Roca_{i + 1}", borderSpots[i] + new Vector3(2.0f, 0f, -1.4f), Quaternion.Euler(0f, i * 31f, 0f), Vector3.one * 1.05f, world.transform, addCollider: true);
         }
 
         // Anillo de nubes POLYGON alto en el cielo (ignorado por el NavMesh para no hornear azul en las nubes!)
@@ -209,15 +211,84 @@ public static class FPSPoleyPolygonBuilder
         if (clouds != null) MarkNavMeshIgnored(clouds);
     }
 
+    /// <summary>
+    /// Muralla perimetral militar 360° en +-47m con muros de hormigón, contrafuertes, valla superior,
+    /// 4 torres de vigilancia en las esquinas y barricadas militares para delimitar el mapa con claridad.
+    /// </summary>
+    private static void BuildPerimeterFortressWall(Transform parent)
+    {
+        GameObject wallRoot = new GameObject("MurallaPerimetral");
+        wallRoot.transform.SetParent(parent, false);
+
+        Material wallMat = GetOrCreateUrpMat("Assets/Prefabs/Pickups/Mat_MilitaryConcrete.mat", new Color(0.56f, 0.58f, 0.60f), 0.22f);
+        Material trimMat = GetOrCreateUrpMat("Assets/Prefabs/Pickups/Mat_MilitaryDarkTrim.mat", new Color(0.22f, 0.24f, 0.28f), 0.35f);
+        Material warnMat = GetOrCreateUrpMat("Assets/Prefabs/Pickups/Mat_HelipadPaint.mat", new Color(0.95f, 0.78f, 0.14f), 0.30f);
+
+        float edge = 47.0f;
+        float span = edge * 2f; // 94m
+        float wallH = 3.8f;
+        float wallT = 1.2f;
+
+        // 4 lienzos continuos de muralla + remate superior oscuro + franja amarilla de advertencia
+        CreateBox(wallRoot.transform, "Muralla_Norte", new Vector3(0f, wallH * 0.5f, edge), new Vector3(span, wallH, wallT), wallMat);
+        CreateBox(wallRoot.transform, "Muralla_Sur",   new Vector3(0f, wallH * 0.5f, -edge), new Vector3(span, wallH, wallT), wallMat);
+        CreateBox(wallRoot.transform, "Muralla_Este",  new Vector3(edge, wallH * 0.5f, 0f), new Vector3(wallT, wallH, span), wallMat);
+        CreateBox(wallRoot.transform, "Muralla_Oeste", new Vector3(-edge, wallH * 0.5f, 0f), new Vector3(wallT, wallH, span), wallMat);
+
+        CreateBox(wallRoot.transform, "Remate_Norte", new Vector3(0f, wallH + 0.2f, edge), new Vector3(span + 0.6f, 0.4f, wallT + 0.35f), trimMat);
+        CreateBox(wallRoot.transform, "Remate_Sur",   new Vector3(0f, wallH + 0.2f, -edge), new Vector3(span + 0.6f, 0.4f, wallT + 0.35f), trimMat);
+        CreateBox(wallRoot.transform, "Remate_Este",  new Vector3(edge, wallH + 0.2f, 0f), new Vector3(wallT + 0.35f, 0.4f, span + 0.6f), trimMat);
+        CreateBox(wallRoot.transform, "Remate_Oeste", new Vector3(-edge, wallH + 0.2f, 0f), new Vector3(wallT + 0.35f, 0.4f, span + 0.6f), trimMat);
+
+        // Franja táctica amarilla interior a altura de pecho para marcar el perímetro visualmente
+        CreateDecal(wallRoot.transform, "Franja_N", new Vector3(0f, 1.35f, edge - 0.62f), new Vector3(span - 2f, 0.22f, 0.05f), warnMat);
+        CreateDecal(wallRoot.transform, "Franja_S", new Vector3(0f, 1.35f, -edge + 0.62f), new Vector3(span - 2f, 0.22f, 0.05f), warnMat);
+        CreateDecal(wallRoot.transform, "Franja_E", new Vector3(edge - 0.62f, 1.35f, 0f), new Vector3(0.05f, 0.22f, span - 2f), warnMat);
+        CreateDecal(wallRoot.transform, "Franja_O", new Vector3(-edge + 0.62f, 1.35f, 0f), new Vector3(0.05f, 0.22f, span - 2f), warnMat);
+
+        // Contrafuertes / pilares cada 12m en los 4 muros
+        for (float d = -42f; d <= 42f; d += 12f)
+        {
+            CreateBox(wallRoot.transform, $"Pilar_N_{d:0}", new Vector3(d, 2.25f, edge - 0.2f), new Vector3(1.6f, 4.5f, 1.8f), trimMat);
+            CreateBox(wallRoot.transform, $"Pilar_S_{d:0}", new Vector3(d, 2.25f, -edge + 0.2f), new Vector3(1.6f, 4.5f, 1.8f), trimMat);
+            CreateBox(wallRoot.transform, $"Pilar_E_{d:0}", new Vector3(edge - 0.2f, 2.25f, d), new Vector3(1.8f, 4.5f, 1.6f), trimMat);
+            CreateBox(wallRoot.transform, $"Pilar_O_{d:0}", new Vector3(-edge + 0.2f, 2.25f, d), new Vector3(1.8f, 4.5f, 1.6f), trimMat);
+        }
+
+        // 4 Torres de vigilancia militares en las esquinas (+ baliza de luz)
+        (Vector3 pos, float rotY, string name)[] cornerTowers =
+        {
+            (new Vector3(-44.0f, 0f,  44.0f),  135f, "TorrePerimetro_NO"),
+            (new Vector3( 44.0f, 0f,  44.0f), -135f, "TorrePerimetro_NE"),
+            (new Vector3(-44.0f, 0f, -44.0f),   45f, "TorrePerimetro_SO"),
+            (new Vector3( 44.0f, 0f, -44.0f),  -45f, "TorrePerimetro_SE")
+        };
+        foreach (var tw in cornerTowers)
+        {
+            GameObject tObj = PlacePrefabBottomAt("Assets/Tiny Teacup Studio/Military Base Pack/Prefabs/Buildings/Tower1.prefab",
+                tw.name, tw.pos, Quaternion.Euler(0f, tw.rotY, 0f), Vector3.one * 1.15f, wallRoot.transform, addCollider: true);
+            if (tObj == null)
+                CreateBox(wallRoot.transform, tw.name, tw.pos + Vector3.up * 3.5f, new Vector3(3.6f, 7f, 3.6f), trimMat);
+            AddTacticalLight(wallRoot.transform, tw.name + "_Luz", tw.pos + Vector3.up * 6.5f, new Color(1f, 0.78f, 0.38f), 2.5f, 18f);
+        }
+
+        // Barricadas militares reforzando el interior del perímetro
+        PlacePrefabBottomAt("Assets/ithappy/Military_Free/Prefabs/Decorations/Barrier_006.prefab", "BarricadaPerim_N1", new Vector3(-16f, 0f, 44.8f), Quaternion.identity, Vector3.one, wallRoot.transform, addCollider: true);
+        PlacePrefabBottomAt("Assets/ithappy/Military_Free/Prefabs/Decorations/Barrier_006.prefab", "BarricadaPerim_N2", new Vector3( 16f, 0f, 44.8f), Quaternion.identity, Vector3.one, wallRoot.transform, addCollider: true);
+        PlacePrefabBottomAt("Assets/ithappy/Military_Free/Prefabs/Decorations/Barrier_006.prefab", "BarricadaPerim_O1", new Vector3(-44.8f, 0f, 0f), Quaternion.Euler(0f, 90f, 0f), Vector3.one, wallRoot.transform, addCollider: true);
+        PlacePrefabBottomAt("Assets/ithappy/Military_Free/Prefabs/Decorations/Barrier_006.prefab", "BarricadaPerim_E1", new Vector3( 44.8f, 0f, 0f), Quaternion.Euler(0f, 90f, 0f), Vector3.one, wallRoot.transform, addCollider: true);
+    }
+
     private static void PlacePlayerAtRefugeSpawn()
     {
         PlayerController player = Object.FindFirstObjectByType<PlayerController>();
         if (player == null) return;
-        player.transform.position = new Vector3(0f, 1.0f, -29f);
-        player.transform.rotation = Quaternion.identity; // Mira hacia +Z (Norte, hacia todo el complejo!)
+        // Spawnear dentro de la Casa Base mirando hacia la puerta principal (+Z, Patio Central)
+        player.transform.position = new Vector3(0f, 1.0f, -31.0f);
+        player.transform.rotation = Quaternion.identity;
         EditorUtility.SetDirty(player.transform);
 
-        // Asegurar que al morir el jugador reaparezca siempre en el nuevo Refugio POLYGON (y no en coordenadas viejas)
+        // Asegurar que al morir el jugador reaparezca siempre dentro de la Casa Base
         PlayerHealth ph = player.GetComponent<PlayerHealth>();
         if (ph != null)
         {
@@ -232,14 +303,13 @@ public static class FPSPoleyPolygonBuilder
         int layer = LayerMask.NameToLayer("Interactuable");
         if (layer < 0) layer = 0;
 
-        // Casa Refugio POLYGON centrada en (0, 0, -40) mirando al Norte (+Z), a 25m de las montañas!
-        PlacePrefabBottomAt(SyntyStarter + "SM_PolygonApocalypse_Bld_House_01.prefab", "Casa_Refugio",
-            new Vector3(0f, 0f, -41f), Quaternion.identity, Vector3.one, root.transform, addCollider: true);
+        // 1. Casa Base Militar POLYGON 100% transitable (24x14m en Z=-35, entrada plana sin escalón y rampa suave a la azotea!)
+        BuildWalkableBaseHouse(root.transform);
 
-        // Caja de Depósito Militar centrada frente al jugador en (0, 0, -33.5)
+        // 2. Caja de Depósito Militar centrada DENTRO de la Casa Base
         GameObject dep = new GameObject("CajaDepositoRefugio");
         dep.transform.SetParent(root.transform, false);
-        dep.transform.position = new Vector3(0f, 0f, -33.5f);
+        dep.transform.position = new Vector3(0f, 0f, -34.5f);
         dep.layer = layer;
         BoxCollider depCol = dep.AddComponent<BoxCollider>();
         depCol.center = new Vector3(0f, 0.55f, 0f);
@@ -248,27 +318,92 @@ public static class FPSPoleyPolygonBuilder
         GameObject crateVis = PlacePrefabBottomAt(SyntyProps + "SM_Gen_Prop_Crate_01.prefab", "CrateDeposit",
             dep.transform.position, Quaternion.identity, Vector3.one * 1.2f, dep.transform, addCollider: false);
         if (crateVis != null) SetLayerRecursively(crateVis, layer);
+        AddTacticalLight(dep.transform, "LuzCajaDeposito", dep.transform.position + Vector3.up * 2.2f, new Color(1f, 0.85f, 0.35f), 2.8f, 8f);
 
-        // 7 Mesas POLYGON de Armería (4 a la izquierda, 3 a la derecha, perfectamente espaciadas!)
+        // 3. 7 Mesas POLYGON de Armería alineadas DENTRO de la Casa Base (muro trasero Z=-39.5)
         GameObject tablePrefab = AssetDatabase.LoadAssetAtPath<GameObject>(SyntyProps + "SM_Gen_Prop_Table_01.prefab");
         (string id, string name, int cost, string model, Vector3 pos)[] weapons =
         {
-            ("Uzi",             "Uzi",          5,  "Assets/Low Poly Weapons VOL.1/Prefabs/Uzi.prefab",          new Vector3(-4.5f, 0f, -33.5f)),
-            ("Bennelli_M4",     "Escopeta M4",  10, "Assets/Low Poly Weapons VOL.1/Prefabs/Bennelli_M4.prefab",  new Vector3(-7.5f, 0f, -33.5f)),
-            ("AK74",            "AK-74",        15, "Assets/Low Poly Weapons VOL.1/Prefabs/AK74.prefab",         new Vector3(-10.5f, 0f, -33.5f)),
-            ("M107",            "M107 Franco",  22, "Assets/Low Poly Weapons VOL.1/Prefabs/M107.prefab",         new Vector3( 4.5f, 0f, -33.5f)),
-            ("CarabinaTactica", "Carabina",     26, StylizedGuns + "Assult Rifel 2 .prefab",                     new Vector3( 7.5f, 0f, -33.5f)),
-            ("M249",            "M249 Pesada",  32, "Assets/Low Poly Weapons VOL.1/Prefabs/M249.prefab",         new Vector3( 10.5f, 0f, -33.5f)),
-            ("Launcher1",       "Lanzacohetes", 40, StylizedGuns + "Launcher 1 .prefab",                         new Vector3( 13.5f, 0f, -33.5f))
+            ("Uzi",             "Uzi",          5,  "Assets/Low Poly Weapons VOL.1/Prefabs/Uzi.prefab",          new Vector3(-9.0f, 0f, -39.5f)),
+            ("Bennelli_M4",     "Escopeta M4",  10, "Assets/Low Poly Weapons VOL.1/Prefabs/Bennelli_M4.prefab",  new Vector3(-6.0f, 0f, -39.5f)),
+            ("AK74",            "AK-74",        15, "Assets/Low Poly Weapons VOL.1/Prefabs/AK74.prefab",         new Vector3(-3.0f, 0f, -39.5f)),
+            ("M107",            "M107 Franco",  22, "Assets/Low Poly Weapons VOL.1/Prefabs/M107.prefab",         new Vector3( 0.0f, 0f, -39.5f)),
+            ("CarabinaTactica", "Carabina",     26, StylizedGuns + "Assult Rifel 2 .prefab",                     new Vector3( 3.0f, 0f, -39.5f)),
+            ("M249",            "M249 Pesada",  32, "Assets/Low Poly Weapons VOL.1/Prefabs/M249.prefab",         new Vector3( 6.0f, 0f, -39.5f)),
+            ("Launcher1",       "Lanzacohetes", 40, StylizedGuns + "Launcher 1 .prefab",                         new Vector3( 9.0f, 0f, -39.5f))
         };
         foreach (var w in weapons)
             CreateWeaponStand(root.transform, w.pos, w.id, w.name, w.cost, w.model, tablePrefab, layer);
 
-        // 4 Mesas de Mejoras Permanentes (Perks) en fila limpia a la izquierda del patio del Refugio
-        CreatePerkStand(root.transform, new Vector3(-13.5f, 0f, -33.5f), UpgradeShopStand.PerkType.EscudoAntibalas, 8, SyntyStarter + "SM_Wep_Shield_04.prefab", tablePrefab, layer);
-        CreatePerkStand(root.transform, new Vector3(-13.5f, 0f, -30.0f), UpgradeShopStand.PerkType.MunicionPerforante, 10, SyntyProps + "SM_Gen_Prop_Crate_02.prefab", tablePrefab, layer);
-        CreatePerkStand(root.transform, new Vector3( 13.5f, 0f, -30.0f), UpgradeShopStand.PerkType.BotasTacticas, 8, SyntyProps + "SM_Gen_Prop_Potion_01.prefab", tablePrefab, layer);
-        CreatePerkStand(root.transform, new Vector3( 10.5f, 0f, -30.0f), UpgradeShopStand.PerkType.ManosAgiles, 9, SyntyProps + "SM_Gen_Prop_Crate_03.prefab", tablePrefab, layer);
+        // 4. 4 Mesas de Mejoras Permanentes (Perks) DENTRO de la Casa Base (laterales Oeste y Este)
+        CreatePerkStand(root.transform, new Vector3(-9.5f, 0f, -35.8f), UpgradeShopStand.PerkType.EscudoAntibalas, 8, SyntyStarter + "SM_Wep_Shield_04.prefab", tablePrefab, layer);
+        CreatePerkStand(root.transform, new Vector3(-9.5f, 0f, -32.6f), UpgradeShopStand.PerkType.MunicionPerforante, 10, SyntyProps + "SM_Gen_Prop_Crate_02.prefab", tablePrefab, layer);
+        CreatePerkStand(root.transform, new Vector3( 9.5f, 0f, -35.8f), UpgradeShopStand.PerkType.BotasTacticas, 8, SyntyProps + "SM_Gen_Prop_Potion_01.prefab", tablePrefab, layer);
+        CreatePerkStand(root.transform, new Vector3( 9.5f, 0f, -32.6f), UpgradeShopStand.PerkType.ManosAgiles, 9, SyntyProps + "SM_Gen_Prop_Crate_03.prefab", tablePrefab, layer);
+
+        // 5. Estación de Suministros (Botiquín + Munición/Granada) DENTRO de la Casa Base para los descansos
+        SpawnCleanPickup(root.transform, "Botiquin_Base", new Vector3(-5.2f, 0.55f, -34.5f), PickupItem.PickupType.Botiquin);
+        SpawnCleanPickup(root.transform, "Municion_Base", new Vector3( 5.2f, 0.55f, -34.5f), PickupItem.PickupType.MunicionYGranada);
+    }
+
+    /// <summary>
+    /// Casa Base Militar enterable sin saltar (suelo plano a Y=0, puerta principal de 8m, puertas laterales,
+    /// interior amplio con toda la armería y perks, y rampa-escalera exterior suave hasta la azotea de vigilancia).
+    /// </summary>
+    private static void BuildWalkableBaseHouse(Transform parent)
+    {
+        GameObject house = new GameObject("Casa_Base_Refugio");
+        house.transform.SetParent(parent, false);
+
+        Material wallMat = GetOrCreateUrpMat("Assets/Prefabs/Pickups/Mat_BaseHouseWall.mat", new Color(0.68f, 0.65f, 0.58f), 0.18f);
+        Material trimMat = GetOrCreateUrpMat("Assets/Prefabs/Pickups/Mat_MilitaryDarkTrim.mat", new Color(0.22f, 0.24f, 0.28f), 0.35f);
+        Material roofMat = GetOrCreateUrpMat("Assets/Prefabs/Pickups/Mat_MilitaryConcrete.mat", new Color(0.56f, 0.58f, 0.60f), 0.22f);
+        Material safeMat = GetOrCreateUrpMat("Assets/Prefabs/Pickups/Mat_BaseSafeStrip.mat", new Color(0.18f, 0.85f, 0.45f), 0.40f);
+
+        // Dimensiones: X in [-12, +12] (24m), Z in [-42, -28] (14m), Altura techo Y = 4.6m
+        float wallH = 4.6f;
+        float wallT = 0.5f;
+
+        // Muro trasero Sur (Z = -42)
+        CreateBox(house.transform, "Muro_Sur", new Vector3(0f, wallH * 0.5f, -42f), new Vector3(24.5f, wallH, wallT), wallMat);
+
+        // Fachada Norte (Z = -28) con abertura principal gigante de 8m (X en [-4, +4]) SIN escalón!
+        CreateBox(house.transform, "Muro_Norte_Izq", new Vector3(-8f, wallH * 0.5f, -28f), new Vector3(8.2f, wallH, wallT), wallMat);
+        CreateBox(house.transform, "Muro_Norte_Der", new Vector3( 8f, wallH * 0.5f, -28f), new Vector3(8.2f, wallH, wallT), wallMat);
+        CreateBox(house.transform, "Dintel_Entrada", new Vector3( 0f, 4.1f, -28f), new Vector3(8.2f, 1.0f, wallT + 0.15f), trimMat);
+        CreateDecal(house.transform, "Letrero_Base", new Vector3( 0f, 4.1f, -27.65f), new Vector3(6.4f, 0.30f, 0.08f), safeMat);
+
+        // Muro Oeste (X = -12) con puerta lateral abierta de 3.4m (Z en [-32.4, -29.0])
+        CreateBox(house.transform, "Muro_Oeste_Sur",   new Vector3(-12f, wallH * 0.5f, -37.2f), new Vector3(wallT, wallH, 9.6f), wallMat);
+        CreateBox(house.transform, "Dintel_Oeste",     new Vector3(-12f, 4.1f, -30.7f), new Vector3(wallT + 0.1f, 1.0f, 3.6f), trimMat);
+        CreateBox(house.transform, "Muro_Oeste_Norte", new Vector3(-12f, wallH * 0.5f, -28.5f), new Vector3(wallT, wallH, 1.2f), wallMat);
+
+        // Muro Este (X = +12) sólido limpio (la rampa exterior a la azotea discurre pegada por fuera en X=+13.9 -> 0 puertas bloqueadas!)
+        CreateBox(house.transform, "Muro_Este", new Vector3(12f, wallH * 0.5f, -35f), new Vector3(wallT, wallH, 14.2f), wallMat);
+
+        // 4 Pilares de esquina decorativos
+        CreateBox(house.transform, "Pilar_Casa_NO", new Vector3(-12f, wallH * 0.5f, -28f), new Vector3(0.9f, wallH + 0.3f, 0.9f), trimMat);
+        CreateBox(house.transform, "Pilar_Casa_NE", new Vector3( 12f, wallH * 0.5f, -28f), new Vector3(0.9f, wallH + 0.3f, 0.9f), trimMat);
+        CreateBox(house.transform, "Pilar_Casa_SO", new Vector3(-12f, wallH * 0.5f, -42f), new Vector3(0.9f, wallH + 0.3f, 0.9f), trimMat);
+        CreateBox(house.transform, "Pilar_Casa_SE", new Vector3( 12f, wallH * 0.5f, -42f), new Vector3(0.9f, wallH + 0.3f, 0.9f), trimMat);
+
+        // Techo / Azotea transitable (cara superior exacta en Y = 4.6m) + parapetos bajos (abierto en Este para la rampa!)
+        CreateBox(house.transform, "Techo_Base", new Vector3(0f, wallH - 0.25f, -35f), new Vector3(24.8f, 0.5f, 14.8f), roofMat);
+        CreateBox(house.transform, "Parapet_Casa_N", new Vector3(0f, wallH + 0.45f, -27.8f), new Vector3(24.6f, 0.9f, 0.4f), trimMat);
+        CreateBox(house.transform, "Parapet_Casa_S", new Vector3(0f, wallH + 0.45f, -42.2f), new Vector3(24.6f, 0.9f, 0.4f), trimMat);
+        CreateBox(house.transform, "Parapet_Casa_O", new Vector3(-12.2f, wallH + 0.45f, -35f), new Vector3(0.4f, 0.9f, 14.4f), trimMat);
+        CreateBox(house.transform, "Parapet_Casa_E_N", new Vector3(12.2f, wallH + 0.45f, -32.2f), new Vector3(0.4f, 0.9f, 8.8f), trimMat);
+
+        // Escalera-Rampa exterior suave en el lateral Este (pendiente ~19°, 100% caminable sin saltar!)
+        CreateCleanRamp(house.transform, "Rampa_Techo_Base", new Vector3(13.9f, 0f, -27.5f), new Vector3(13.9f, wallH, -39.2f), 3.0f, roofMat, trimMat);
+        CreateBox(house.transform, "Descanso_Techo_Base", new Vector3(13.9f, wallH - 0.255f, -40.8f), new Vector3(3.4f, 0.5f, 3.2f), roofMat);
+        CreateBox(house.transform, "Pilar_Rampa_Base", new Vector3(15.2f, (wallH - 0.5f) * 0.5f, -41.9f), new Vector3(0.6f, wallH - 0.5f, 0.6f), trimMat);
+
+        // Iluminación interior clara y acogedora + luz verde de zona segura en la entrada
+        AddTacticalLight(house.transform, "Luz_Base_Centro", new Vector3( 0f, 3.9f, -35f), new Color(1f, 0.95f, 0.85f), 2.8f, 16f);
+        AddTacticalLight(house.transform, "Luz_Base_Izq",    new Vector3(-7f, 3.9f, -36f), new Color(1f, 0.92f, 0.80f), 2.2f, 13f);
+        AddTacticalLight(house.transform, "Luz_Base_Der",    new Vector3( 7f, 3.9f, -36f), new Color(1f, 0.92f, 0.80f), 2.2f, 13f);
+        AddTacticalLight(house.transform, "Luz_Entrada_Base",new Vector3( 0f, 3.5f, -27.2f), new Color(0.25f, 1f, 0.55f), 2.4f, 10f);
     }
 
     private static List<Vector3> BuildCentralCourtyard()
@@ -476,25 +611,6 @@ public static class FPSPoleyPolygonBuilder
         CreateRotatedBox(rampRoot.transform, "LosaRampa", mid, new Vector3(width, thick, length), rot, conc);
         CreateRotatedBox(rampRoot.transform, "Bordillo_L", mid - right * (width * 0.5f - 0.12f) + up * 0.45f, new Vector3(0.24f, 0.50f, length), rot, trim);
         CreateRotatedBox(rampRoot.transform, "Bordillo_R", mid + right * (width * 0.5f - 0.12f) + up * 0.45f, new Vector3(0.24f, 0.50f, length), rot, trim);
-    }
-
-    private static void BuildPolygonElevator()
-    {
-        int layer = LayerMask.NameToLayer("Interactuable");
-        if (layer < 0) layer = 0;
-
-        GameObject root = new GameObject("AscensorTactico");
-        Transform destBase = CreateWp(root.transform, "Dest_Base", new Vector3(-9.5f, 0f, 11.5f));
-        Transform destP2 = CreateWp(root.transform, "Dest_Planta2", new Vector3(-7.0f, 8f, 20.5f));
-        Transform destCima = CreateWp(root.transform, "Dest_Cima", new Vector3(-7.0f, 12f, 20.5f));
-
-        GameObject sw = AssetDatabase.LoadAssetAtPath<GameObject>(SyntyProps + "SM_Gen_Prop_Switch_01.prefab");
-        GameObject sc = AssetDatabase.LoadAssetAtPath<GameObject>(SyntyProps + "SM_Gen_Prop_Screen_01.prefab");
-
-        CreateElevatorTerm(root.transform, "Ascensor_Base", new Vector3(-9.5f, 0f, 14.2f), Quaternion.Euler(0f, 180f, 0f), sw, sc, layer, "Planta 2 del Cuartel", destP2, 8, false);
-        CreateElevatorTerm(root.transform, "Ascensor_P2_Subir", new Vector3(-8.5f, 8f, 18.0f), Quaternion.identity, sw, sc, layer, "Azotea Helipuerto", destCima, 0, true);
-        CreateElevatorTerm(root.transform, "Ascensor_P2_Bajar", new Vector3(-6.0f, 8f, 18.0f), Quaternion.identity, sw, sc, layer, "Base / Refugio", destBase, 0, true);
-        CreateElevatorTerm(root.transform, "Ascensor_Cima_Bajar", new Vector3(-8.5f, 12f, 18.0f), Quaternion.identity, sw, sc, layer, "Base / Refugio", destBase, 0, true);
     }
 
     private static int SpawnCleanLootChests(Vector3 summitCenter)
@@ -792,8 +908,6 @@ public static class FPSPoleyPolygonBuilder
         }
         if (blood != null)
         {
-            // Usar los fragmentos POLYGON nativos URP de BloodFXManager (evita el ShaderGraph negro de Synty FX!)
-            blood.polygonBloodPrefab = null;
             EditorUtility.SetDirty(blood);
         }
     }
@@ -837,6 +951,17 @@ public static class FPSPoleyPolygonBuilder
         PlayerController player = Object.FindFirstObjectByType<PlayerController>();
         if (player == null) return;
         if (player.GetComponent<PlayerUpgrades>() == null) player.gameObject.AddComponent<PlayerUpgrades>();
+
+        PlayerInteraction pi = player.GetComponentInChildren<PlayerInteraction>(true);
+        if (pi != null)
+        {
+            int interactLayer = LayerMask.NameToLayer("Interactuable");
+            if (interactLayer >= 0)
+                pi.interactableLayer = (1 << interactLayer) | (1 << 0);
+            else
+                pi.interactableLayer = ~0;
+            EditorUtility.SetDirty(pi);
+        }
 
         WeaponManager wm = player.GetComponent<WeaponManager>();
         Camera cam = Camera.main;
@@ -968,7 +1093,8 @@ public static class FPSPoleyPolygonBuilder
 
         wm.totalWaves = 5;
         wm.swatWaves = 4;
-        wm.timeBetweenWaves = 15f;
+        wm.initialPrepTime = 18f;
+        wm.timeBetweenWaves = 18f;
         wm.bonusTimePerWave = 45f;
         wm.nightmareBonusTime = 90f;
         if (extraction != null) wm.extractionZone = extraction;
@@ -1001,20 +1127,8 @@ public static class FPSPoleyPolygonBuilder
                 wm.spawnPoints.Add(pt);
         }
 
-        GameObject squad = new GameObject("EnemigosSWAT");
-        int initial = Mathf.Min(9, wm.spawnPoints.Count);
-        for (int i = 0; i < initial; i++)
-        {
-            GameObject p;
-            if (i == initial - 1) p = sniper != null ? sniper : (rifle != null ? rifle : smg);
-            else if (i % 3 == 0) p = rifle != null ? rifle : smg;
-            else p = smg != null ? smg : rifle;
-
-            if (p == null) continue;
-            GameObject e = (GameObject)PrefabUtility.InstantiatePrefab(p, squad.transform);
-            e.name = $"SWAT_Inicial_{i + 1}";
-            e.transform.position = wm.spawnPoints[i];
-        }
+        // Contenedor vacío: la Oleada 1 aparece automáticamente al acabar la Preparación Inicial en la Base!
+        new GameObject("EnemigosSWAT");
         EditorUtility.SetDirty(wm);
     }
 
@@ -1114,20 +1228,6 @@ public static class FPSPoleyPolygonBuilder
             foreach (Collider c in d.GetComponentsInChildren<Collider>(true)) Object.DestroyImmediate(c);
             shop.displayModel = d.transform;
         }
-    }
-
-    private static void CreateElevatorTerm(Transform parent, string name, Vector3 pos, Quaternion rot, GameObject sw, GameObject sc, int layer, string label, Transform dest, int cost, bool auto)
-    {
-        GameObject obj = new GameObject(name);
-        obj.transform.SetParent(parent, false);
-        obj.transform.position = pos; obj.transform.rotation = rot; obj.layer = layer;
-        BoxCollider col = obj.AddComponent<BoxCollider>();
-        col.center = new Vector3(0f, 0.9f, 0f); col.size = new Vector3(1.2f, 1.8f, 1.0f);
-        if (sw != null) { GameObject s = (GameObject)PrefabUtility.InstantiatePrefab(sw, obj.transform); s.transform.localPosition = Vector3.zero; s.transform.localScale = Vector3.one * 1.2f; SetLayerRecursively(s, layer); }
-        if (sc != null) { GameObject s = (GameObject)PrefabUtility.InstantiatePrefab(sc, obj.transform); s.transform.localPosition = new Vector3(0f, 1.35f, 0f); s.transform.localScale = Vector3.one * 0.75f; SetLayerRecursively(s, layer); }
-        Light l = AddTacticalLight(obj.transform, "Light", pos + Vector3.up * 1.6f, new Color(1f, 0.25f, 0.2f), 2.2f, 5.5f);
-        TacticalElevator e = obj.AddComponent<TacticalElevator>();
-        e.destinationLabel = label; e.destinationPoint = dest; e.unlockCost = cost; e.autoUnlockWhenApproached = auto; e.terminalLight = l;
     }
 
     private static GameObject PlacePrefabBottomAt(string path, string name, Vector3 pos, Quaternion rot, Vector3 scale, Transform parent, bool addCollider)

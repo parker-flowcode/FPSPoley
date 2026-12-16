@@ -81,6 +81,7 @@ public class EnemyProceduralAnimator : MonoBehaviour
     private bool deathPuffSpawned = false;
 
     public bool IsDying => isDying;
+    public bool CanAnimateDeath => enabled && initialized;
 
     void Start()
     {

@@ -5,7 +5,7 @@ using UnityEngine.InputSystem;
 /// <summary>
 /// Cuchillo Táctico de combate en 1ª persona:
 /// - Tecla [V]: Cuchillada rápida instantánea sin cambiar de arma.
-/// - Tecla [6]: Equipar / guardar el cuchillo en mano (Clic Izq. corte rápido, Clic Der. estocada pesada).
+/// - Tecla [9]: Equipar / guardar el cuchillo en mano (Clic Izq. corte rápido, Clic Der. estocada pesada).
 /// Genera salpicaduras y manchas de sangre reales al impactar enemigos SWAT o Criaturas Pesadilla.
 /// </summary>
 public class PlayerKnife : MonoBehaviour
@@ -25,6 +25,7 @@ public class PlayerKnife : MonoBehaviour
     private Transform knifeRoot;
     private PlayerShooting playerShooting;
     private PlayerHealth playerHealth;
+    private PlayerGrenade playerGrenade;
 
     private bool isKnifeEquipped = false;
     private bool isSlashing = false;
@@ -49,6 +50,7 @@ public class PlayerKnife : MonoBehaviour
 
         playerShooting = GetComponent<PlayerShooting>();
         playerHealth = GetComponent<PlayerHealth>();
+        playerGrenade = GetComponent<PlayerGrenade>();
 
         EnsureKnifeModel();
         if (knifeRoot != null)
@@ -61,6 +63,9 @@ public class PlayerKnife : MonoBehaviour
             return;
 
         if (playerHealth != null && (playerHealth.IsDead || playerHealth.IsBandaging))
+            return;
+
+        if (playerGrenade != null && playerGrenade.IsThrowing)
             return;
 
         // Tecla 9: equipar / alternar cuchillo en mano (1..8 reservados al Arsenal de Armas)
@@ -177,6 +182,13 @@ public class PlayerKnife : MonoBehaviour
         float t = 0f;
         while (t < windDur)
         {
+            if (playerHealth != null && playerHealth.IsDead)
+            {
+                if (knifeRoot != null) knifeRoot.gameObject.SetActive(false);
+                isSlashing = false;
+                slashCoroutine = null;
+                yield break;
+            }
             t += Time.deltaTime;
             float k = Mathf.Clamp01(t / windDur);
             if (knifeRoot != null)
@@ -192,6 +204,13 @@ public class PlayerKnife : MonoBehaviour
         t = 0f;
         while (t < strikeDur)
         {
+            if (playerHealth != null && playerHealth.IsDead)
+            {
+                if (knifeRoot != null) knifeRoot.gameObject.SetActive(false);
+                isSlashing = false;
+                slashCoroutine = null;
+                yield break;
+            }
             t += Time.deltaTime;
             float k = Mathf.Clamp01(t / strikeDur);
             float ease = 1f - Mathf.Pow(1f - k, 3f);
@@ -213,6 +232,13 @@ public class PlayerKnife : MonoBehaviour
         t = 0f;
         while (t < recoverDur)
         {
+            if (playerHealth != null && playerHealth.IsDead)
+            {
+                if (knifeRoot != null) knifeRoot.gameObject.SetActive(false);
+                isSlashing = false;
+                slashCoroutine = null;
+                yield break;
+            }
             t += Time.deltaTime;
             float k = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(t / recoverDur));
             if (knifeRoot != null)
@@ -226,11 +252,24 @@ public class PlayerKnife : MonoBehaviour
         if (quickSlashFromGun)
         {
             if (knifeRoot != null) knifeRoot.gameObject.SetActive(false);
-            if (weaponHolder != null) weaponHolder.gameObject.SetActive(true);
+            if (weaponHolder != null && (playerHealth == null || !playerHealth.IsDead))
+                weaponHolder.gameObject.SetActive(true);
         }
 
         isSlashing = false;
         slashCoroutine = null;
+    }
+
+    void OnDisable()
+    {
+        if (slashCoroutine != null)
+        {
+            StopCoroutine(slashCoroutine);
+            slashCoroutine = null;
+        }
+        isSlashing = false;
+        isKnifeEquipped = false;
+        if (knifeRoot != null) knifeRoot.gameObject.SetActive(false);
     }
 
     private void ApplyMeleeHit(float damage, bool isHeavy)
@@ -262,6 +301,9 @@ public class PlayerKnife : MonoBehaviour
                 GameManager.Instance?.PulseCrosshair(1.6f);
                 return;
             }
+
+            // Si golpeamos primero un muro u obstáculo sólido, no atravesar paredes
+            return;
         }
     }
 

@@ -13,13 +13,15 @@ public class BloodFXManager : MonoBehaviour
 
     [Header("Rendimiento y VFX POLYGON")]
     public int maxGroundStains = 90;
-    public GameObject polygonBloodPrefab;
 
     private Material bloodStainMat;
     private Material bloodParticleMat;
+    private Material bloodChunkMat;
+    private Material explosionParticleMat;
     private Material riftDecalMat;
     private Material dirtParticleMat;
     private Mesh quadMesh;
+    private Mesh cubeMesh;
 
     private readonly Queue<GameObject> stainPool = new Queue<GameObject>();
     private Transform stainsContainer;
@@ -67,6 +69,13 @@ public class BloodFXManager : MonoBehaviour
             Destroy(tmp);
         }
 
+        if (cubeMesh == null)
+        {
+            GameObject tmp = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            cubeMesh = tmp.GetComponent<MeshFilter>().sharedMesh;
+            Destroy(tmp);
+        }
+
         Shader unlitTrans = Shader.Find("Universal Render Pipeline/Particles/Unlit")
             ?? Shader.Find("Universal Render Pipeline/Unlit")
             ?? Shader.Find("Sprites/Default");
@@ -81,6 +90,24 @@ public class BloodFXManager : MonoBehaviour
         {
             bloodParticleMat = CreateTransparentMaterial(unlitTrans, CreateSoftCircleTexture(64, new Color(0.62f, 0.02f, 0.03f, 0.96f)));
             bloodParticleMat.name = "Mat_BloodParticle_Runtime";
+        }
+
+        if (bloodChunkMat == null)
+        {
+            Shader lit = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Universal Render Pipeline/Unlit");
+            if (lit != null)
+            {
+                bloodChunkMat = new Material(lit);
+                bloodChunkMat.name = "Mat_BloodChunk_Runtime";
+                if (bloodChunkMat.HasProperty("_BaseColor"))
+                    bloodChunkMat.SetColor("_BaseColor", new Color(0.75f, 0.04f, 0.05f));
+            }
+        }
+
+        if (explosionParticleMat == null && unlitTrans != null)
+        {
+            explosionParticleMat = CreateTransparentMaterial(unlitTrans, CreateSoftCircleTexture(64, Color.white));
+            explosionParticleMat.name = "Mat_ExplosionParticle_Runtime";
         }
 
         if (riftDecalMat == null && unlitTrans != null)
@@ -209,16 +236,8 @@ public class BloodFXManager : MonoBehaviour
         if (rend != null)
         {
             rend.renderMode = ParticleSystemRenderMode.Mesh;
-            GameObject tmp = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            rend.mesh = tmp.GetComponent<MeshFilter>().sharedMesh;
-            Destroy(tmp);
-            Shader lit = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Universal Render Pipeline/Unlit");
-            if (lit != null)
-            {
-                Material m = new Material(lit);
-                if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", new Color(0.75f, 0.04f, 0.05f));
-                rend.material = m;
-            }
+            if (cubeMesh != null) rend.mesh = cubeMesh;
+            if (bloodChunkMat != null) rend.sharedMaterial = bloodChunkMat;
         }
         ps.Play();
         Destroy(chunkFx, 1.1f);
@@ -270,12 +289,8 @@ public class BloodFXManager : MonoBehaviour
         colLife.color = g;
 
         var rend = root.GetComponent<ParticleSystemRenderer>();
-        Shader sh = Shader.Find("Universal Render Pipeline/Particles/Unlit") ?? Shader.Find("Universal Render Pipeline/Unlit");
-        if (rend != null && sh != null)
-        {
-            Material m = CreateTransparentMaterial(sh, CreateSoftCircleTexture(64, Color.white));
-            rend.material = m;
-        }
+        if (rend != null && explosionParticleMat != null)
+            rend.sharedMaterial = explosionParticleMat;
 
         ps.Play();
         Destroy(flash, 0.22f);

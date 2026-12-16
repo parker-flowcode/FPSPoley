@@ -47,6 +47,8 @@ public class PlayerUpgrades : MonoBehaviour
         }
     }
 
+    private PlayerHealth cachedPlayerHealth;
+
     void Awake()
     {
         if (Instance != null && Instance != this)
@@ -55,6 +57,7 @@ public class PlayerUpgrades : MonoBehaviour
             return;
         }
         Instance = this;
+        cachedPlayerHealth = GetComponent<PlayerHealth>();
     }
 
     void Update()
@@ -69,10 +72,10 @@ public class PlayerUpgrades : MonoBehaviour
         if (adrenalineTimer > 0f)
         {
             adrenalineTimer = Mathf.Max(0f, adrenalineTimer - dt);
-            PlayerHealth ph = GetComponent<PlayerHealth>();
-            if (ph != null && !ph.IsDead && ph.currentHealth < ph.maxHealth)
+            if (cachedPlayerHealth == null) cachedPlayerHealth = GetComponent<PlayerHealth>();
+            if (cachedPlayerHealth != null && !cachedPlayerHealth.IsDead && cachedPlayerHealth.currentHealth < cachedPlayerHealth.maxHealth)
             {
-                ph.Curar(5.5f * dt, stopBleeding: false);
+                cachedPlayerHealth.Curar(5.5f * dt, stopBleeding: false, showFlash: false);
             }
         }
     }

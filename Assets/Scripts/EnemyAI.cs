@@ -58,6 +58,7 @@ public class EnemyAI : MonoBehaviour
     private float lastMeleeTime = -999f;
     private float lastShootTime = -999f;
     private float loseSightTimer = 0f;
+    private readonly RaycastHit[] visionHitsBuffer = new RaycastHit[16];
     private float timeSinceLostSight = 0f;
     private float repathTimer = 0f;
     private float patrolStuckTimer = 0f;
@@ -141,7 +142,12 @@ public class EnemyAI : MonoBehaviour
 
     void Update()
     {
-        if (player == null) return;
+        if (player == null)
+        {
+            if (agent != null && agent.isOnNavMesh && !agent.isStopped)
+                agent.isStopped = true;
+            return;
+        }
         if (GameManager.Instance != null && !GameManager.Instance.IsGameplayActive)
         {
             if (agent != null && agent.isOnNavMesh && !agent.isStopped)
@@ -228,14 +234,25 @@ public class EnemyAI : MonoBehaviour
         Vector3 target = GetPlayerTargetCenter();
         Vector3 direccion = (target - origin).normalized;
 
-        RaycastHit[] hits = Physics.RaycastAll(origin, direccion, visionRange, ~0, QueryTriggerInteraction.Ignore);
-        System.Array.Sort(hits, (a, b) => a.distance.CompareTo(b.distance));
+        int hitCount = Physics.RaycastNonAlloc(origin, direccion, visionHitsBuffer, visionRange, ~0, QueryTriggerInteraction.Ignore);
+        float closestDist = float.MaxValue;
+        int closestIdx = -1;
 
-        foreach (RaycastHit hit in hits)
+        for (int i = 0; i < hitCount; i++)
         {
-            if (hit.transform.IsChildOf(transform))
+            RaycastHit hit = visionHitsBuffer[i];
+            if (hit.collider == null || hit.transform.IsChildOf(transform))
                 continue;
+            if (hit.distance < closestDist)
+            {
+                closestDist = hit.distance;
+                closestIdx = i;
+            }
+        }
 
+        if (closestIdx >= 0)
+        {
+            RaycastHit hit = visionHitsBuffer[closestIdx];
             if (hit.collider.CompareTag("Player") || hit.collider.GetComponentInParent<PlayerController>() != null)
             {
                 Debug.DrawLine(origin, hit.point, Color.green);
@@ -418,15 +435,33 @@ public class EnemyAI : MonoBehaviour
         }
     }
 
+    void OnDisable()
+    {
+        if (muzzleLight != null)
+            muzzleLight.enabled = false;
+    }
+
     private IEnumerator FlashMuzzle()
     {
         muzzleLight.enabled = true;
         yield return new WaitForSeconds(0.06f);
-        muzzleLight.enabled = false;
+        if (muzzleLight != null)
+            muzzleLight.enabled = false;
     }
 
     private void OnTriggerEnter(Collider other)
     {
+        TryContactDamage(other);
+    }
+
+    private void OnTriggerStay(Collider other)
+    {
+        TryContactDamage(other);
+    }
+
+    private void TryContactDamage(Collider other)
+    {
+        if (!enabled) return;
         if (GameManager.Instance != null && !GameManager.Instance.IsGameplayActive) return;
         if (Time.time - lastMeleeTime < meleeCooldown) return;
 

@@ -31,6 +31,10 @@ public class PlayerGrenade : MonoBehaviour
     private bool isThrowing = false;
     private CharacterController playerController;
     private PlayerShooting playerShooting;
+    private PlayerHealth playerHealth;
+    private PlayerKnife playerKnife;
+    private Coroutine throwCoroutine;
+    private GameObject activeHandVisual;
 
     public int CurrentGrenades => currentGrenades;
     public int MaxGrenades => maxGrenades;
@@ -45,6 +49,8 @@ public class PlayerGrenade : MonoBehaviour
         currentGrenades = Mathf.Clamp(startingGrenades, 0, maxGrenades);
         playerController = GetComponent<CharacterController>();
         playerShooting = GetComponent<PlayerShooting>();
+        playerHealth = GetComponent<PlayerHealth>();
+        playerKnife = GetComponent<PlayerKnife>();
         if (weaponHolder == null && playerShooting != null)
             weaponHolder = playerShooting.weaponTransform;
 
@@ -54,6 +60,12 @@ public class PlayerGrenade : MonoBehaviour
     void Update()
     {
         if (GameManager.Instance != null && !GameManager.Instance.IsGameplayActive)
+            return;
+
+        if (playerHealth != null && (playerHealth.IsDead || playerHealth.IsBandaging))
+            return;
+
+        if (playerKnife != null && playerKnife.IsBlockingFirearm)
             return;
 
         if (!isThrowing && Keyboard.current != null && Keyboard.current.gKey.wasPressedThisFrame && Time.time >= nextThrowTime)
@@ -74,7 +86,9 @@ public class PlayerGrenade : MonoBehaviour
         }
 
         nextThrowTime = Time.time + throwCooldown;
-        StartCoroutine(ThrowAnimationRoutine());
+        if (throwCoroutine != null)
+            StopCoroutine(throwCoroutine);
+        throwCoroutine = StartCoroutine(ThrowAnimationRoutine());
     }
 
     private IEnumerator ThrowAnimationRoutine()
@@ -89,7 +103,7 @@ public class PlayerGrenade : MonoBehaviour
         Quaternion holderDipRot = holderStartRot * Quaternion.Euler(18f, 0f, -12f);
 
         // Crear visual temporal de la granada RGD-5 haciendo el arco de lanzamiento frente a la cámara
-        GameObject handVisual = CreateTempHandGrenade(cam);
+        activeHandVisual = CreateTempHandGrenade(cam);
         Vector3 startLocal = new Vector3(-0.22f, -0.22f, 0.36f);
         Vector3 windupLocal = new Vector3(-0.18f, -0.06f, 0.24f);
         Vector3 releaseLocal = new Vector3(0.02f, -0.04f, 0.72f);
@@ -98,6 +112,13 @@ public class PlayerGrenade : MonoBehaviour
         float t = 0f;
         while (t < windupDuration)
         {
+            if (playerHealth != null && playerHealth.IsDead)
+            {
+                CleanupTempThrowVisual();
+                isThrowing = false;
+                throwCoroutine = null;
+                yield break;
+            }
             t += Time.deltaTime;
             float k = Mathf.Clamp01(t / Mathf.Max(0.01f, windupDuration));
             if (weaponHolder != null)
@@ -105,10 +126,10 @@ public class PlayerGrenade : MonoBehaviour
                 weaponHolder.localPosition = Vector3.Lerp(holderStartPos, holderDipPos, k);
                 weaponHolder.localRotation = Quaternion.Slerp(holderStartRot, holderDipRot, k);
             }
-            if (handVisual != null)
+            if (activeHandVisual != null)
             {
-                handVisual.transform.localPosition = Vector3.Lerp(startLocal, windupLocal, k);
-                handVisual.transform.localRotation = Quaternion.Euler(-25f * k, 35f * k, 15f * k);
+                activeHandVisual.transform.localPosition = Vector3.Lerp(startLocal, windupLocal, k);
+                activeHandVisual.transform.localRotation = Quaternion.Euler(-25f * k, 35f * k, 15f * k);
             }
             yield return null;
         }
@@ -118,21 +139,29 @@ public class PlayerGrenade : MonoBehaviour
         t = 0f;
         while (t < swingTime)
         {
+            if (playerHealth != null && playerHealth.IsDead)
+            {
+                CleanupTempThrowVisual();
+                isThrowing = false;
+                throwCoroutine = null;
+                yield break;
+            }
             t += Time.deltaTime;
             float k = Mathf.Clamp01(t / swingTime);
-            if (handVisual != null)
+            if (activeHandVisual != null)
             {
-                handVisual.transform.localPosition = Vector3.Lerp(windupLocal, releaseLocal, k);
-                handVisual.transform.localRotation = Quaternion.Euler(Mathf.Lerp(-25f, 45f, k), 20f, 0f);
+                activeHandVisual.transform.localPosition = Vector3.Lerp(windupLocal, releaseLocal, k);
+                activeHandVisual.transform.localRotation = Quaternion.Euler(Mathf.Lerp(-25f, 45f, k), 20f, 0f);
             }
             yield return null;
         }
 
-        if (handVisual != null)
-            Destroy(handVisual);
+        CleanupTempThrowVisual();
 
         // Soltar la granada real
-        if (GameManager.Instance == null || GameManager.Instance.IsGameplayActive)
+        bool aliveAndPlaying = (GameManager.Instance == null || GameManager.Instance.IsGameplayActive)
+            && (playerHealth == null || !playerHealth.IsDead);
+        if (aliveAndPlaying)
         {
             SpawnLiveGrenade(cam);
         }
@@ -157,6 +186,27 @@ public class PlayerGrenade : MonoBehaviour
             weaponHolder.localRotation = holderStartRot;
         }
 
+        isThrowing = false;
+        throwCoroutine = null;
+    }
+
+    private void CleanupTempThrowVisual()
+    {
+        if (activeHandVisual != null)
+        {
+            Destroy(activeHandVisual);
+            activeHandVisual = null;
+        }
+    }
+
+    void OnDisable()
+    {
+        if (throwCoroutine != null)
+        {
+            StopCoroutine(throwCoroutine);
+            throwCoroutine = null;
+        }
+        CleanupTempThrowVisual();
         isThrowing = false;
     }
 
@@ -188,7 +238,23 @@ public class PlayerGrenade : MonoBehaviour
         UpdateGrenadeUI();
 
         Vector3 playerVel = playerController != null ? playerController.velocity : Vector3.zero;
-        Vector3 spawnPos = cam.position + cam.forward * 0.85f + cam.right * 0.1f - cam.up * 0.05f;
+        Vector3 desiredPos = cam.position + cam.forward * 0.85f + cam.right * 0.1f - cam.up * 0.05f;
+        Vector3 toDesired = desiredPos - cam.position;
+        float desiredDist = toDesired.magnitude;
+        Vector3 spawnPos = desiredPos;
+        if (desiredDist > 0.05f)
+        {
+            RaycastHit[] blockHits = Physics.SphereCastAll(cam.position, 0.12f, toDesired / desiredDist, desiredDist, ~0, QueryTriggerInteraction.Ignore);
+            System.Array.Sort(blockHits, (a, b) => a.distance.CompareTo(b.distance));
+            foreach (RaycastHit h in blockHits)
+            {
+                if (h.collider != null && !h.transform.IsChildOf(transform.root))
+                {
+                    spawnPos = cam.position + (toDesired / desiredDist) * Mathf.Max(0.1f, h.distance - 0.14f);
+                    break;
+                }
+            }
+        }
 
         GameObject grenadeObj = Instantiate(grenadePrefab, spawnPos, cam.rotation);
 

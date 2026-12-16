@@ -123,6 +123,15 @@ public class GameManager : MonoBehaviour
     private float calloutTimer = 0f;
     private float calloutDuration = 2.1f;
 
+    // Banner persistente de Preparación Inicial y Descanso Táctico entre rondas
+    private GameObject intermissionBannerRoot;
+    private Image intermissionAccentBar;
+    private Image intermissionFillImg;
+    private TMP_Text intermissionTitleText;
+    private TMP_Text intermissionSubText;
+    private GameObject statusToastBg;
+    private GameObject interactPromptBg;
+
     // Pantalla táctica de muerte del jugador (caída en 1ª persona + cuenta atrás + fundido a negro)
     private GameObject deathScreenRoot;
     private CanvasGroup deathScreenGroup;
@@ -157,6 +166,8 @@ public class GameManager : MonoBehaviour
     private Transform cachedPlayerTransform;
     private Transform cachedRefugeTransform;
     private Transform cachedHeliZoneTransform;
+    private Camera cachedMainCamera;
+    private bool searchedSceneRefs = false;
     private float nextCompassEnemyScanTime = 0f;
     private Transform cachedNearestEnemy;
     private WaveManager cachedWaveManager;
@@ -185,9 +196,10 @@ public class GameManager : MonoBehaviour
         wavesCleared = 0;
         isGameOver = false;
         isVictory = false;
-        TacticalElevator.ResetForNewMatch();
 
         cameraInputControllers = FindObjectsByType<CinemachineInputAxisController>(FindObjectsSortMode.None);
+        cachedWaveManager = FindFirstObjectByType<WaveManager>();
+        cachedMainCamera = Camera.main;
 
         if (statusMessageText != null)
             statusMessageText.text = string.Empty;
@@ -225,6 +237,8 @@ public class GameManager : MonoBehaviour
 
         if (cameraInputControllers == null || cameraInputControllers.Length == 0)
             cameraInputControllers = FindObjectsByType<CinemachineInputAxisController>(FindObjectsSortMode.None);
+        cachedWaveManager = FindFirstObjectByType<WaveManager>();
+        cachedMainCamera = Camera.main;
 
         foreach (CinemachineInputAxisController ctrl in cameraInputControllers)
         {
@@ -239,7 +253,7 @@ public class GameManager : MonoBehaviour
 
         SetHudVisibility(!isCinematic && !isDying);
 
-        if (defaultCrosshair != null)
+        if (defaultCrosshair != null && defaultCrosshair != tacticalCrosshairRoot)
             defaultCrosshair.SetActive(gameplay);
 
         if (tacticalCrosshairRoot != null)
@@ -250,6 +264,15 @@ public class GameManager : MonoBehaviour
 
         if (!gameplay && calloutRoot != null)
             calloutRoot.SetActive(false);
+
+        if (!gameplay && intermissionBannerRoot != null)
+            intermissionBannerRoot.SetActive(false);
+
+        if (!gameplay && statusToastBg != null)
+            statusToastBg.SetActive(false);
+
+        if (!gameplay && interactPromptBg != null)
+            interactPromptBg.SetActive(false);
 
         OnGameStateChanged?.Invoke(newState);
     }
@@ -516,12 +539,29 @@ public class GameManager : MonoBehaviour
             }
         }
 
-        // Arriba centro (pegado al borde superior, compacto para no tapar el juego)
+        // Arriba centro (dentro de Pill_TopCenter 680x76, limpio y sin desbordar jamás)
         ConfigureHudText(waveText, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
-            new Vector2(0f, -14f), new Vector2(560f, 34f), 24f, TextAlignmentOptions.Top, new Color(0.85f, 0.95f, 1f), noWrap: true);
+            new Vector2(0f, -17f), new Vector2(650f, 30f), 20f, TextAlignmentOptions.Center, new Color(0.88f, 0.96f, 1f), noWrap: true);
+        if (waveText != null)
+        {
+            waveText.fontStyle = FontStyles.Bold;
+            waveText.enableAutoSizing = true;
+            waveText.fontSizeMin = 14f;
+            waveText.fontSizeMax = 20f;
+            waveText.overflowMode = TextOverflowModes.Ellipsis;
+        }
 
-        ConfigureHudText(statusMessageText, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
-            new Vector2(0f, -54f), new Vector2(920f, 110f), 26f, TextAlignmentOptions.Top, new Color(1f, 0.96f, 0.78f), noWrap: false);
+        // Notificación flotante tipo toast abajo-centro (sobre la barra de armas -> 0 solapes arriba!)
+        ConfigureHudText(statusMessageText, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
+            new Vector2(0f, 48f), new Vector2(660f, 38f), 17.5f, TextAlignmentOptions.Center, new Color(1f, 0.96f, 0.82f), noWrap: false);
+        if (statusMessageText != null)
+        {
+            statusMessageText.fontStyle = FontStyles.Bold;
+            statusMessageText.enableAutoSizing = true;
+            statusMessageText.fontSizeMin = 13f;
+            statusMessageText.fontSizeMax = 18f;
+            statusMessageText.overflowMode = TextOverflowModes.Ellipsis;
+        }
 
         // Arriba derecha (pegado a la esquina derecha)
         ConfigureHudText(depositedCoinsText, new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f),
@@ -540,7 +580,14 @@ public class GameManager : MonoBehaviour
 
         // Aviso de interacción debajo de la mirilla
         ConfigureHudText(interactPromptText, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
-            new Vector2(0f, -70f), new Vector2(760f, 42f), 26f, TextAlignmentOptions.Center, new Color(1f, 0.92f, 0.4f), noWrap: true);
+            new Vector2(0f, -72f), new Vector2(620f, 34f), 19f, TextAlignmentOptions.Center, new Color(1f, 0.94f, 0.48f), noWrap: true);
+        if (interactPromptText != null)
+        {
+            interactPromptText.fontStyle = FontStyles.Bold;
+            interactPromptText.enableAutoSizing = true;
+            interactPromptText.fontSizeMin = 14f;
+            interactPromptText.fontSizeMax = 19f;
+        }
     }
 
     private static void ReparentToCanvas(Component comp, Transform canvasTr)
@@ -731,7 +778,6 @@ public class GameManager : MonoBehaviour
             return;
 
         elapsedPlayTime += Time.deltaTime;
-        if (cachedWaveManager == null) cachedWaveManager = FindFirstObjectByType<WaveManager>();
         bool pauseTimerForIntermission = cachedWaveManager != null && cachedWaveManager.IsIntermission;
         if (!pauseTimerForIntermission)
         {
@@ -841,13 +887,13 @@ public class GameManager : MonoBehaviour
         bdRoot.transform.SetSiblingIndex(vigObj.transform.GetSiblingIndex() + 1);
         hudBackdropsRoot = bdRoot;
 
-        Color pillBg = new Color(0.03f, 0.06f, 0.11f, 0.50f);
-        Color pillAccent = new Color(0.96f, 0.76f, 0.24f, 0.72f);
+        Color pillBg = new Color(0.03f, 0.06f, 0.11f, 0.68f);
+        Color pillAccent = new Color(0.96f, 0.76f, 0.24f, 0.80f);
         CreateHudPill(bdRoot.transform, "Pill_TopLeft", new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(16f, -10f), new Vector2(285f, 110f), pillBg, pillAccent);
-        CreateHudPill(bdRoot.transform, "Pill_MissionObj", new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(16f, -154f), new Vector2(285f, 108f), pillBg, new Color(1f, 0.58f, 0.16f, 0.75f));
-        CreateHudPill(bdRoot.transform, "Pill_TopCenter", new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -8f), new Vector2(560f, 70f), pillBg, new Color(0.45f, 0.78f, 1f, 0.7f));
+        CreateHudPill(bdRoot.transform, "Pill_MissionObj", new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(16f, -154f), new Vector2(285f, 108f), pillBg, new Color(1f, 0.58f, 0.16f, 0.80f));
+        CreateHudPill(bdRoot.transform, "Pill_TopCenter", new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -10f), new Vector2(680f, 74f), new Color(0.03f, 0.06f, 0.12f, 0.76f), new Color(0.38f, 0.80f, 1f, 0.85f));
         CreateHudPill(bdRoot.transform, "Pill_TopRight", new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-16f, -10f), new Vector2(220f, 52f), pillBg, pillAccent);
-        CreateHudPill(bdRoot.transform, "Pill_BottomLeft", new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(16f, 14f), new Vector2(252f, 52f), pillBg, new Color(0.85f, 0.92f, 1f, 0.55f));
+        CreateHudPill(bdRoot.transform, "Pill_BottomLeft", new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(16f, 14f), new Vector2(252f, 52f), pillBg, new Color(0.85f, 0.92f, 1f, 0.60f));
         CreateHudPill(bdRoot.transform, "Pill_BottomRight", new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-16f, 12f), new Vector2(445f, 114f), pillBg, pillAccent);
 
         // 2b. Brújula táctica superior + Lista de Objetivos de Misión + Indicador de Vendas/Sangrado
@@ -859,22 +905,59 @@ public class GameManager : MonoBehaviour
 
         bleedingAlertText = CreateOverlayHudText(canvas.transform, "BleedingAlertText", font,
             new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
-            new Vector2(0f, 125f), new Vector2(680f, 36f), 24f, TextAlignmentOptions.Center, new Color(1f, 0.22f, 0.20f));
+            new Vector2(0f, 96f), new Vector2(640f, 32f), 20f, TextAlignmentOptions.Center, new Color(1f, 0.25f, 0.22f));
         bleedingAlertText.fontStyle = FontStyles.Bold;
         bleedingAlertText.text = "¡SANGRANDO! Pulsa [H] para usar Venda";
         bleedingAlertText.gameObject.SetActive(false);
+
         compassText = CreateOverlayHudText(canvas.transform, "CompassText", font,
             new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
-            new Vector2(0f, -46f), new Vector2(540f, 28f), 19f, TextAlignmentOptions.Top, new Color(1f, 0.86f, 0.42f));
+            new Vector2(0f, -49f), new Vector2(650f, 26f), 16f, TextAlignmentOptions.Center, new Color(1f, 0.88f, 0.46f));
+        compassText.fontStyle = FontStyles.Bold;
+        compassText.enableAutoSizing = true;
+        compassText.fontSizeMin = 12.5f;
+        compassText.fontSizeMax = 16.5f;
 
         missionObjectivesText = CreateOverlayHudText(canvas.transform, "MissionObjectivesText", font,
             new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f),
             new Vector2(26f, -162f), new Vector2(268f, 94f), 16f, TextAlignmentOptions.TopLeft, new Color(0.90f, 0.94f, 0.98f));
         missionObjectivesText.textWrappingMode = TextWrappingModes.Normal;
 
-        // Bajar un poco statusMessageText para que no pise la brújula superior
+        // Fondo glass para los avisos flotantes (abajo-centro) y el aviso [E] bajo la mirilla
+        Transform oldToast = canvas.transform.Find("StatusToastBg");
+        if (oldToast != null) Destroy(oldToast.gameObject);
+        statusToastBg = new GameObject("StatusToastBg", typeof(RectTransform), typeof(Image));
+        statusToastBg.transform.SetParent(canvas.transform, false);
+        RectTransform stBgRt = statusToastBg.GetComponent<RectTransform>();
+        stBgRt.anchorMin = new Vector2(0.5f, 0f);
+        stBgRt.anchorMax = new Vector2(0.5f, 0f);
+        stBgRt.pivot = new Vector2(0.5f, 0f);
+        stBgRt.anchoredPosition = new Vector2(0f, 46f);
+        stBgRt.sizeDelta = new Vector2(680f, 42f);
+        Image stBgImg = statusToastBg.GetComponent<Image>();
+        stBgImg.color = new Color(0.03f, 0.06f, 0.12f, 0.78f);
+        stBgImg.raycastTarget = false;
+        statusToastBg.transform.SetSiblingIndex(bdRoot.transform.GetSiblingIndex() + 1);
+        statusToastBg.SetActive(false);
+
+        Transform oldPromptBg = canvas.transform.Find("InteractPromptBg");
+        if (oldPromptBg != null) Destroy(oldPromptBg.gameObject);
+        interactPromptBg = new GameObject("InteractPromptBg", typeof(RectTransform), typeof(Image));
+        interactPromptBg.transform.SetParent(canvas.transform, false);
+        RectTransform ipBgRt = interactPromptBg.GetComponent<RectTransform>();
+        ipBgRt.anchorMin = new Vector2(0.5f, 0.5f);
+        ipBgRt.anchorMax = new Vector2(0.5f, 0.5f);
+        ipBgRt.pivot = new Vector2(0.5f, 0.5f);
+        ipBgRt.anchoredPosition = new Vector2(0f, -72f);
+        ipBgRt.sizeDelta = new Vector2(560f, 38f);
+        Image ipBgImg = interactPromptBg.GetComponent<Image>();
+        ipBgImg.color = new Color(0.03f, 0.06f, 0.12f, 0.76f);
+        ipBgImg.raycastTarget = false;
+        interactPromptBg.transform.SetSiblingIndex(bdRoot.transform.GetSiblingIndex() + 1);
+        interactPromptBg.SetActive(false);
+
         if (statusMessageText != null)
-            statusMessageText.rectTransform.anchoredPosition = new Vector2(0f, -96f);
+            statusMessageText.rectTransform.anchoredPosition = new Vector2(0f, 48f);
 
         RefreshObjectivesPanelText();
 
@@ -926,18 +1009,18 @@ public class GameManager : MonoBehaviour
         }
         hitmarkerRoot.SetActive(false);
 
-        // 5. Banner animado de Baja Instantánea / Tiro a la Cabeza (zona superior-media, nunca tapa la mirilla)
+        // 5. Banner animado de Baja Instantánea / Tiro a la Cabeza (debajo del banner de descanso -> 0 solapes!)
         Transform oldCallout = canvas.transform.Find("CombatCalloutBanner");
         if (oldCallout != null) Destroy(oldCallout.gameObject);
 
         calloutRoot = new GameObject("CombatCalloutBanner", typeof(RectTransform), typeof(Image), typeof(CanvasGroup));
         calloutRoot.transform.SetParent(canvas.transform, false);
         RectTransform cRt = calloutRoot.GetComponent<RectTransform>();
-        cRt.anchorMin = new Vector2(0.5f, 0.5f);
-        cRt.anchorMax = new Vector2(0.5f, 0.5f);
-        cRt.pivot = new Vector2(0.5f, 0.5f);
-        cRt.anchoredPosition = new Vector2(0f, 165f);
-        cRt.sizeDelta = new Vector2(560f, 84f);
+        cRt.anchorMin = new Vector2(0.5f, 1f);
+        cRt.anchorMax = new Vector2(0.5f, 1f);
+        cRt.pivot = new Vector2(0.5f, 1f);
+        cRt.anchoredPosition = new Vector2(0f, -204f);
+        cRt.sizeDelta = new Vector2(540f, 74f);
         Image cBg = calloutRoot.GetComponent<Image>();
         cBg.color = new Color(0.04f, 0.06f, 0.10f, 0.86f);
         cBg.raycastTarget = false;
@@ -967,14 +1050,85 @@ public class GameManager : MonoBehaviour
 
         calloutRoot.SetActive(false);
 
-        // 6. Pantalla táctica de muerte del jugador ("HAS CAÍDO") + Fundido a negro al reaparecer
+        // 6. Banner persistente de Preparación Inicial y Descanso Táctico
+        EnsureIntermissionBannerUI(canvas.transform, font);
+
+        // 7. Pantalla táctica de muerte del jugador ("HAS CAÍDO") + Fundido a negro al reaparecer
         EnsurePlayerDeathScreenUI(canvas.transform, font);
 
-        // 7. Indicadores direccionales de daño (arcos curvos rojos alrededor de la mirilla)
+        // 8. Indicadores direccionales de daño (arcos curvos rojos alrededor de la mirilla)
         EnsureDamageDirectionArcsUI(canvas.transform);
 
         if (playerHealthBar != null && playerHealthBar.fillRect != null)
             healthBarFillImage = playerHealthBar.fillRect.GetComponent<Image>();
+    }
+
+    private void EnsureIntermissionBannerUI(Transform canvasParent, TMP_FontAsset font)
+    {
+        Transform old = canvasParent.Find("IntermissionBanner");
+        if (old != null) Destroy(old.gameObject);
+
+        intermissionBannerRoot = new GameObject("IntermissionBanner", typeof(RectTransform), typeof(Image));
+        intermissionBannerRoot.transform.SetParent(canvasParent, false);
+        RectTransform rt = intermissionBannerRoot.GetComponent<RectTransform>();
+        rt.anchorMin = new Vector2(0.5f, 1f);
+        rt.anchorMax = new Vector2(0.5f, 1f);
+        rt.pivot = new Vector2(0.5f, 1f);
+        rt.anchoredPosition = new Vector2(0f, -122f);
+        rt.sizeDelta = new Vector2(660f, 72f);
+
+        Image bg = intermissionBannerRoot.GetComponent<Image>();
+        bg.color = new Color(0.04f, 0.08f, 0.14f, 0.86f);
+        bg.raycastTarget = false;
+
+        GameObject topBar = new GameObject("AccentBar", typeof(RectTransform), typeof(Image));
+        topBar.transform.SetParent(intermissionBannerRoot.transform, false);
+        RectTransform tbRt = topBar.GetComponent<RectTransform>();
+        tbRt.anchorMin = new Vector2(0f, 1f);
+        tbRt.anchorMax = new Vector2(1f, 1f);
+        tbRt.pivot = new Vector2(0.5f, 1f);
+        tbRt.anchoredPosition = Vector2.zero;
+        tbRt.sizeDelta = new Vector2(0f, 4f);
+        intermissionAccentBar = topBar.GetComponent<Image>();
+        intermissionAccentBar.color = new Color(0.28f, 0.92f, 0.56f);
+        intermissionAccentBar.raycastTarget = false;
+
+        intermissionTitleText = CreateOverlayHudText(intermissionBannerRoot.transform, "IntermissionTitle", font,
+            new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f),
+            new Vector2(0f, -8f), new Vector2(-24f, 32f), 24f, TextAlignmentOptions.Center, new Color(0.45f, 1f, 0.70f));
+        intermissionTitleText.fontStyle = FontStyles.Bold;
+
+        intermissionSubText = CreateOverlayHudText(intermissionBannerRoot.transform, "IntermissionSub", font,
+            new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0.5f, 0f),
+            new Vector2(0f, 13f), new Vector2(-24f, 24f), 15.5f, TextAlignmentOptions.Center, new Color(0.92f, 0.96f, 1f));
+
+        // Barra de progreso inferior
+        GameObject track = new GameObject("ProgressTrack", typeof(RectTransform), typeof(Image));
+        track.transform.SetParent(intermissionBannerRoot.transform, false);
+        RectTransform trRt = track.GetComponent<RectTransform>();
+        trRt.anchorMin = new Vector2(0f, 0f);
+        trRt.anchorMax = new Vector2(1f, 0f);
+        trRt.pivot = new Vector2(0.5f, 0f);
+        trRt.anchoredPosition = new Vector2(0f, 3f);
+        trRt.sizeDelta = new Vector2(-24f, 6f);
+        Image trImg = track.GetComponent<Image>();
+        trImg.color = new Color(1f, 1f, 1f, 0.14f);
+        trImg.raycastTarget = false;
+
+        GameObject fill = new GameObject("ProgressFill", typeof(RectTransform), typeof(Image));
+        fill.transform.SetParent(track.transform, false);
+        RectTransform flRt = fill.GetComponent<RectTransform>();
+        flRt.anchorMin = Vector2.zero;
+        flRt.anchorMax = Vector2.one;
+        flRt.offsetMin = Vector2.zero;
+        flRt.offsetMax = Vector2.zero;
+        intermissionFillImg = fill.GetComponent<Image>();
+        intermissionFillImg.color = new Color(0.28f, 0.92f, 0.56f);
+        intermissionFillImg.type = Image.Type.Filled;
+        intermissionFillImg.fillMethod = Image.FillMethod.Horizontal;
+        intermissionFillImg.raycastTarget = false;
+
+        intermissionBannerRoot.SetActive(false);
     }
 
     private void EnsureDamageDirectionArcsUI(Transform canvasParent)
@@ -1309,29 +1463,6 @@ public class GameManager : MonoBehaviour
         return Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100f);
     }
 
-    private static Sprite CreateRadialVignetteSprite(int size)
-    {
-        Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
-        tex.wrapMode = TextureWrapMode.Clamp;
-        Color32[] pixels = new Color32[size * size];
-
-        for (int y = 0; y < size; y++)
-        {
-            float ny = ((y + 0.5f) / size - 0.5f) * 2f;
-            for (int x = 0; x < size; x++)
-            {
-                float nx = ((x + 0.5f) / size - 0.5f) * 2f;
-                float dist = Mathf.Sqrt(nx * nx + ny * ny);
-                float alpha = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.52f, 1.32f, dist));
-                pixels[y * size + x] = new Color(1f, 1f, 1f, alpha);
-            }
-        }
-
-        tex.SetPixels32(pixels);
-        tex.Apply(false, false);
-        return Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100f);
-    }
-
     private void UpdateCombatFeedbackVisuals()
     {
         float dt = Time.unscaledDeltaTime;
@@ -1381,7 +1512,8 @@ public class GameManager : MonoBehaviour
         // 2b. Indicadores direccionales de daño girando en tiempo real hacia el atacante
         if (damageArcSlots != null)
         {
-            Transform camTr = Camera.main != null ? Camera.main.transform : cachedPlayerTransform;
+            if (cachedMainCamera == null) cachedMainCamera = Camera.main;
+            Transform camTr = cachedMainCamera != null ? cachedMainCamera.transform : cachedPlayerTransform;
             Vector3 flatFwd = camTr != null ? new Vector3(camTr.forward.x, 0f, camTr.forward.z).normalized : Vector3.forward;
             if (flatFwd.sqrMagnitude < 0.001f) flatFwd = Vector3.forward;
 
@@ -1496,23 +1628,28 @@ public class GameManager : MonoBehaviour
     {
         if (compassText == null || !IsGameplayActive) return;
 
-        if (cachedPlayerTransform == null)
+        if (!searchedSceneRefs)
         {
-            PlayerController pc = FindFirstObjectByType<PlayerController>();
-            if (pc != null) cachedPlayerTransform = pc.transform;
-        }
-        if (cachedRefugeTransform == null)
-        {
-            DepositBox box = FindFirstObjectByType<DepositBox>();
-            if (box != null) cachedRefugeTransform = box.transform;
-        }
-        if (cachedHeliZoneTransform == null)
-        {
-            SummitExtractionZone zone = FindFirstObjectByType<SummitExtractionZone>();
-            if (zone != null) cachedHeliZoneTransform = zone.transform;
+            searchedSceneRefs = true;
+            if (cachedPlayerTransform == null)
+            {
+                PlayerController pc = FindFirstObjectByType<PlayerController>();
+                if (pc != null) cachedPlayerTransform = pc.transform;
+            }
+            if (cachedRefugeTransform == null)
+            {
+                DepositBox box = FindFirstObjectByType<DepositBox>();
+                if (box != null) cachedRefugeTransform = box.transform;
+            }
+            if (cachedHeliZoneTransform == null)
+            {
+                SummitExtractionZone zone = FindFirstObjectByType<SummitExtractionZone>();
+                if (zone != null) cachedHeliZoneTransform = zone.transform;
+            }
         }
 
-        Transform refTr = Camera.main != null ? Camera.main.transform : cachedPlayerTransform;
+        if (cachedMainCamera == null) cachedMainCamera = Camera.main;
+        Transform refTr = cachedMainCamera != null ? cachedMainCamera.transform : cachedPlayerTransform;
         if (refTr == null) return;
 
         float yaw = Mathf.Repeat(refTr.eulerAngles.y, 360f);
@@ -1524,7 +1661,14 @@ public class GameManager : MonoBehaviour
         Color col = new Color(0.85f, 0.92f, 1f);
         bool hasTarget = false;
 
-        if (cachedExtractionReady && cachedHeliZoneTransform != null)
+        if (cachedWaveManager != null && cachedWaveManager.IsIntermission && cachedRefugeTransform != null)
+        {
+            targetPos = cachedRefugeTransform.position;
+            label = "CASA BASE (Reabastecerse / Tienda)";
+            col = new Color(0.32f, 0.96f, 0.62f);
+            hasTarget = true;
+        }
+        else if (cachedExtractionReady && cachedHeliZoneTransform != null)
         {
             targetPos = cachedHeliZoneTransform.position;
             label = "HELICÓPTERO EXTRACCIÓN";
@@ -1541,7 +1685,7 @@ public class GameManager : MonoBehaviour
         else if (!cachedWavesCleared)
         {
             // Escanear el SWAT vivo más cercano cada 0.4s para guiar sin perder tiempo buscándolo
-            if (Time.time >= nextCompassEnemyScanTime || cachedNearestEnemy == null)
+            if (Time.time >= nextCompassEnemyScanTime)
             {
                 nextCompassEnemyScanTime = Time.time + 0.4f;
                 cachedNearestEnemy = FindNearestAliveEnemy(refTr.position);
@@ -1572,18 +1716,18 @@ public class GameManager : MonoBehaviour
             float signedAngle = Vector3.SignedAngle(flatFwd, flatTo, Vector3.up);
 
             string arrow;
-            if (Mathf.Abs(signedAngle) <= 22f) arrow = "^";
-            else if (signedAngle > 22f && signedAngle < 135f) arrow = ">";
-            else if (signedAngle < -22f && signedAngle > -135f) arrow = "<";
-            else arrow = "v";
+            if (Mathf.Abs(signedAngle) <= 22f) arrow = "▲";
+            else if (signedAngle > 22f && signedAngle < 135f) arrow = "▶";
+            else if (signedAngle < -22f && signedAngle > -135f) arrow = "◀";
+            else arrow = "▼";
 
             compassText.color = col;
-            compassText.text = $"{cardinal} ({yaw:000}°)  |  [{arrow}] {label}: {dist:0}m";
+            compassText.text = $"{cardinal} · {yaw:000}°    {arrow}  {label}  ({dist:0} m)";
         }
         else
         {
             compassText.color = col;
-            compassText.text = $"Rumbo: {cardinal} ({yaw:000}°)";
+            compassText.text = $"RUMBO  {cardinal} · {yaw:000}°";
         }
     }
 
@@ -1707,8 +1851,11 @@ public class GameManager : MonoBehaviour
 
     public void SetInteractPrompt(string prompt)
     {
+        bool hasPrompt = !string.IsNullOrEmpty(prompt) && IsGameplayActive;
+        if (interactPromptBg != null && interactPromptBg.activeSelf != hasPrompt)
+            interactPromptBg.SetActive(hasPrompt);
         if (interactPromptText != null)
-            interactPromptText.text = prompt;
+            interactPromptText.text = hasPrompt ? prompt : string.Empty;
     }
 
     public int LoseCarriedCoins(bool showHudMessage = true)
@@ -1737,6 +1884,9 @@ public class GameManager : MonoBehaviour
             StopCoroutine(messageCoroutine);
 
         statusMessageText.text = message;
+        if (statusToastBg != null)
+            statusToastBg.SetActive(!string.IsNullOrEmpty(message) && IsGameplayActive);
+
         if (!isGameOver)
             messageCoroutine = StartCoroutine(ClearMessageAfterDelay(duration));
     }
@@ -1746,6 +1896,8 @@ public class GameManager : MonoBehaviour
         yield return new WaitForSeconds(delay);
         if (statusMessageText != null && !isGameOver)
             statusMessageText.text = string.Empty;
+        if (statusToastBg != null && !isGameOver)
+            statusToastBg.SetActive(false);
     }
 
     private void EndGame()
@@ -1868,6 +2020,34 @@ public class GameManager : MonoBehaviour
 
         waveText.color = new Color(0.45f, 1f, 0.65f);
         waveText.text = $"DESCANSO: {secondsLeft}s  |  Sig. Oleada {nextWave}/{swatTotal}  |  [F] Listo";
+    }
+
+    public void ShowIntermissionBanner(string title, string subtitle, float remainingSeconds, float totalSeconds, Color accentColor)
+    {
+        if (intermissionBannerRoot == null || !IsGameplayActive) return;
+
+        if (!intermissionBannerRoot.activeSelf)
+            intermissionBannerRoot.SetActive(true);
+
+        if (intermissionAccentBar != null) intermissionAccentBar.color = accentColor;
+        if (intermissionTitleText != null)
+        {
+            intermissionTitleText.color = accentColor;
+            intermissionTitleText.text = title;
+        }
+        if (intermissionSubText != null)
+            intermissionSubText.text = subtitle;
+        if (intermissionFillImg != null)
+        {
+            intermissionFillImg.color = accentColor;
+            intermissionFillImg.fillAmount = totalSeconds > 0.01f ? Mathf.Clamp01(remainingSeconds / totalSeconds) : 0f;
+        }
+    }
+
+    public void HideIntermissionBanner()
+    {
+        if (intermissionBannerRoot != null && intermissionBannerRoot.activeSelf)
+            intermissionBannerRoot.SetActive(false);
     }
 
     public void ShowNightmareCountdownHUD(int secondsLeft)

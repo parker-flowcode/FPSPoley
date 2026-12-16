@@ -74,6 +74,8 @@ public class HorrorCreatureAI : MonoBehaviour
     private float hitRecoilSide = 1f;
     private bool hitRecoilHeadshot = false;
     private float attackLungeProgress = 0f;
+    private float nextResolvePlayerTime = 0f;
+    private readonly RaycastHit[] meleeLosBuffer = new RaycastHit[12];
 
     // Animación procedural multi-hueso para monstruos Synty POLYGON (sin AnimatorController)
     private bool useProceduralRig = false;
@@ -220,12 +222,6 @@ public class HorrorCreatureAI : MonoBehaviour
             return;
         }
 
-        if (player == null)
-        {
-            ResolvePlayer();
-            if (player == null) return;
-        }
-
         float dt = Time.deltaTime;
 
         // 0. Animación dramática de emerger desde debajo de la tierra con temblor y rugido
@@ -233,7 +229,7 @@ public class HorrorCreatureAI : MonoBehaviour
         {
             emergeElapsed += dt;
             if (agent != null && agent.isOnNavMesh) agent.isStopped = true;
-            FacePlayer(turnSpeed * 0.9f);
+            if (player != null) FacePlayer(turnSpeed * 0.9f);
 
             float k = Mathf.Clamp01(emergeElapsed / Mathf.Max(0.2f, emergeDuration));
             float ease = 1f - Mathf.Pow(1f - k, 3f);
@@ -253,6 +249,21 @@ public class HorrorCreatureAI : MonoBehaviour
                 SoundManager.Instance?.PlayMonsterRoar(transform.position);
             }
             return;
+        }
+
+        if (player == null)
+        {
+            if (Time.time >= nextResolvePlayerTime)
+            {
+                nextResolvePlayerTime = Time.time + 0.5f;
+                ResolvePlayer();
+            }
+            if (player == null)
+            {
+                if (agent != null && agent.isOnNavMesh && !agent.isStopped)
+                    agent.isStopped = true;
+                return;
+            }
         }
 
         UpdateVisualFeedbackAndAura(dt);
@@ -299,8 +310,8 @@ public class HorrorCreatureAI : MonoBehaviour
         float dist = Vector3.Distance(transform.position, player.position);
         float effectiveCooldown = isEnraged ? attackCooldown * 0.84f : attackCooldown;
 
-        // 4. Si está a distancia de ataque, golpear con mordisco/zarpazo feroz
-        if (dist <= attackRange)
+        // 4. Si está a distancia de ataque Y hay línea libre (sin muros ni techos de por medio), golpear
+        if (dist <= attackRange && HasClearMeleeLineToPlayer())
         {
             if (agent != null && agent.isOnNavMesh) agent.isStopped = true;
             FacePlayer(turnSpeed * 1.5f);
@@ -423,7 +434,7 @@ public class HorrorCreatureAI : MonoBehaviour
     {
         if (player == null || isDead) return;
         float dist = Vector3.Distance(transform.position, player.position);
-        if (dist <= attackHitReach)
+        if (dist <= attackHitReach && HasClearMeleeLineToPlayer())
         {
             PlayerHealth ph = player.GetComponent<PlayerHealth>() ?? player.GetComponentInParent<PlayerHealth>();
             if (ph != null)
@@ -432,6 +443,38 @@ public class HorrorCreatureAI : MonoBehaviour
                 GameManager.Instance?.FlashDamageOverlay(0.84f);
             }
         }
+    }
+
+    private bool HasClearMeleeLineToPlayer()
+    {
+        if (player == null) return false;
+        if (Mathf.Abs(player.position.y - transform.position.y) > 2.4f)
+            return false;
+
+        Vector3 origin = transform.position + Vector3.up * 1.15f;
+        Vector3 target = player.position + Vector3.up * 1.0f;
+        Vector3 delta = target - origin;
+        float dist = delta.magnitude;
+        if (dist <= 0.25f) return true;
+
+        int hitCount = Physics.RaycastNonAlloc(origin, delta / dist, meleeLosBuffer, dist, ~0, QueryTriggerInteraction.Ignore);
+        float closestDist = float.MaxValue;
+        Collider closestCol = null;
+
+        for (int i = 0; i < hitCount; i++)
+        {
+            RaycastHit h = meleeLosBuffer[i];
+            if (h.collider == null || h.transform.IsChildOf(transform))
+                continue;
+            if (h.distance < closestDist)
+            {
+                closestDist = h.distance;
+                closestCol = h.collider;
+            }
+        }
+
+        if (closestCol == null) return true;
+        return closestCol.transform.IsChildOf(player.root) || closestCol.CompareTag("Player") || closestCol.GetComponentInParent<PlayerController>() != null;
     }
 
     private void FacePlayer(float speed)

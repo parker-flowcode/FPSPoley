@@ -162,7 +162,20 @@ public class HelicopterVictoryCinematic : MonoBehaviour
         bottomBar = null;
         caption = null;
 
-        Canvas canvas = FindFirstObjectByType<Canvas>();
+        Canvas canvas = null;
+        if (GameManager.Instance != null && GameManager.Instance.timerText != null)
+            canvas = GameManager.Instance.timerText.GetComponentInParent<Canvas>();
+        if (canvas == null)
+        {
+            foreach (Canvas c in FindObjectsByType<Canvas>(FindObjectsSortMode.None))
+            {
+                if (c != null && c.renderMode == RenderMode.ScreenSpaceOverlay && c.name != "EnemyHealthCanvas")
+                {
+                    canvas = c;
+                    break;
+                }
+            }
+        }
         if (canvas == null) return null;
 
         GameObject root = new GameObject("VictoryCinematicOverlay", typeof(RectTransform));

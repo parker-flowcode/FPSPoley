@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Text;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -25,6 +26,7 @@ public class TacticalHUDAddon : MonoBehaviour
 
     private GameObject addonRoot;
     private GameObject shieldGroup;
+    private GameObject buffsBgObj;
     private Image shieldFillImg;
     private TMP_Text shieldLabel;
     private TMP_Text buffsLabel;
@@ -34,21 +36,52 @@ public class TacticalHUDAddon : MonoBehaviour
     private readonly List<RectTransform> radarDots = new List<RectTransform>();
     private readonly List<Image> radarDotImages = new List<Image>();
     private readonly List<TMP_Text> radarDotArrows = new List<TMP_Text>();
+    private Texture2D radarBgTex;
+    private Sprite radarBgSprite;
 
     private Transform playerTr;
     private Transform refugeTr;
     private Transform heliTr;
     private WeaponManager weaponManager;
+    private LootChest[] cachedChests;
     private float nextRadarScan = 0f;
+
+    private readonly StringBuilder sb = new StringBuilder(192);
+    private float lastShieldFill = -1f;
+    private string lastShieldText = string.Empty;
+    private string lastBuffsText = string.Empty;
+    private string lastWeaponStrip = string.Empty;
 
     void Start()
     {
         BuildAddonUI();
     }
 
+    void OnDestroy()
+    {
+        if (radarBgSprite != null) Destroy(radarBgSprite);
+        if (radarBgTex != null) Destroy(radarBgTex);
+    }
+
+    private static Canvas FindMainHudCanvas()
+    {
+        if (GameManager.Instance != null && GameManager.Instance.timerText != null)
+        {
+            Canvas c = GameManager.Instance.timerText.GetComponentInParent<Canvas>();
+            if (c != null) return c;
+        }
+
+        foreach (Canvas c in FindObjectsByType<Canvas>(FindObjectsSortMode.None))
+        {
+            if (c != null && c.renderMode == RenderMode.ScreenSpaceOverlay && c.name != "EnemyHealthCanvas")
+                return c;
+        }
+        return null;
+    }
+
     private void BuildAddonUI()
     {
-        Canvas canvas = FindFirstObjectByType<Canvas>();
+        Canvas canvas = FindMainHudCanvas();
         if (canvas == null) return;
 
         TMP_FontAsset font = GameManager.Instance != null && GameManager.Instance.timerText != null
@@ -121,37 +154,60 @@ public class TacticalHUDAddon : MonoBehaviour
         shieldLabel.alignment = TextAlignmentOptions.MidlineLeft;
         shieldLabel.raycastTarget = false;
 
-        // 2. Texto de Buffs activos y Racha (arriba centro-bajo)
+        // 2. Barra compacta de Buffs activos y Racha (carril limpio justo debajo de la brújula: Y=-90)
+        buffsBgObj = new GameObject("ActiveBuffsPill", typeof(RectTransform), typeof(Image));
+        buffsBgObj.transform.SetParent(addonRoot.transform, false);
+        RectTransform bBgRt = buffsBgObj.GetComponent<RectTransform>();
+        bBgRt.anchorMin = new Vector2(0.5f, 1f);
+        bBgRt.anchorMax = new Vector2(0.5f, 1f);
+        bBgRt.pivot = new Vector2(0.5f, 1f);
+        bBgRt.anchoredPosition = new Vector2(0f, -90f);
+        bBgRt.sizeDelta = new Vector2(560f, 26f);
+        Image bBgImg = buffsBgObj.GetComponent<Image>();
+        bBgImg.color = new Color(0.04f, 0.07f, 0.13f, 0.72f);
+        bBgImg.raycastTarget = false;
+        buffsBgObj.SetActive(false);
+
         GameObject buffsObj = new GameObject("ActiveBuffsText", typeof(RectTransform));
-        buffsObj.transform.SetParent(addonRoot.transform, false);
+        buffsObj.transform.SetParent(buffsBgObj.transform, false);
         RectTransform bRt = buffsObj.GetComponent<RectTransform>();
-        bRt.anchorMin = new Vector2(0.5f, 1f);
-        bRt.anchorMax = new Vector2(0.5f, 1f);
-        bRt.pivot = new Vector2(0.5f, 1f);
-        bRt.anchoredPosition = new Vector2(0f, -92f);
-        bRt.sizeDelta = new Vector2(720f, 30f);
+        bRt.anchorMin = Vector2.zero;
+        bRt.anchorMax = Vector2.one;
+        bRt.offsetMin = new Vector2(10f, 0f);
+        bRt.offsetMax = new Vector2(-10f, 0f);
         buffsLabel = buffsObj.AddComponent<TextMeshProUGUI>();
         if (font != null) buffsLabel.font = font;
-        buffsLabel.fontSize = 17f;
+        buffsLabel.fontSize = 14.5f;
         buffsLabel.fontStyle = FontStyles.Bold;
-        buffsLabel.color = new Color(1f, 0.88f, 0.28f);
+        buffsLabel.color = new Color(1f, 0.88f, 0.30f);
         buffsLabel.alignment = TextAlignmentOptions.Center;
         buffsLabel.raycastTarget = false;
         buffsLabel.text = string.Empty;
 
-        // 3. Barra compacta del Arsenal (abajo centro)
+        // 3. Barra compacta del Arsenal (abajo centro con fondo glass discreto)
+        GameObject wsBg = new GameObject("WeaponStripBg", typeof(RectTransform), typeof(Image));
+        wsBg.transform.SetParent(addonRoot.transform, false);
+        RectTransform wsBgRt = wsBg.GetComponent<RectTransform>();
+        wsBgRt.anchorMin = new Vector2(0.5f, 0f);
+        wsBgRt.anchorMax = new Vector2(0.5f, 0f);
+        wsBgRt.pivot = new Vector2(0.5f, 0f);
+        wsBgRt.anchoredPosition = new Vector2(0f, 8f);
+        wsBgRt.sizeDelta = new Vector2(860f, 28f);
+        Image wsBgImg = wsBg.GetComponent<Image>();
+        wsBgImg.color = new Color(0.03f, 0.06f, 0.11f, 0.65f);
+        wsBgImg.raycastTarget = false;
+
         GameObject wsObj = new GameObject("WeaponStripText", typeof(RectTransform));
-        wsObj.transform.SetParent(addonRoot.transform, false);
+        wsObj.transform.SetParent(wsBg.transform, false);
         RectTransform wsRt = wsObj.GetComponent<RectTransform>();
-        wsRt.anchorMin = new Vector2(0.5f, 0f);
-        wsRt.anchorMax = new Vector2(0.5f, 0f);
-        wsRt.pivot = new Vector2(0.5f, 0f);
-        wsRt.anchoredPosition = new Vector2(0f, 12f);
-        wsRt.sizeDelta = new Vector2(820f, 28f);
+        wsRt.anchorMin = Vector2.zero;
+        wsRt.anchorMax = Vector2.one;
+        wsRt.offsetMin = new Vector2(10f, 0f);
+        wsRt.offsetMax = new Vector2(-10f, 0f);
         weaponStripLabel = wsObj.AddComponent<TextMeshProUGUI>();
         if (font != null) weaponStripLabel.font = font;
-        weaponStripLabel.fontSize = 14f;
-        weaponStripLabel.color = new Color(0.92f, 0.94f, 0.98f, 0.88f);
+        weaponStripLabel.fontSize = 13.5f;
+        weaponStripLabel.color = new Color(0.92f, 0.94f, 0.98f, 0.92f);
         weaponStripLabel.alignment = TextAlignmentOptions.Center;
         weaponStripLabel.raycastTarget = false;
 
@@ -166,7 +222,8 @@ public class TacticalHUDAddon : MonoBehaviour
         radarContainer.sizeDelta = new Vector2(radarRadiusPx * 2f, radarRadiusPx * 2f);
 
         Image radarBg = radarObj.AddComponent<Image>();
-        radarBg.sprite = CreateCircleSprite(128, new Color(0.05f, 0.08f, 0.12f, 0.72f), new Color(0.32f, 0.78f, 1f, 0.55f));
+        radarBgSprite = CreateCircleSprite(128, new Color(0.05f, 0.08f, 0.12f, 0.72f), new Color(0.32f, 0.78f, 1f, 0.55f), out radarBgTex);
+        radarBg.sprite = radarBgSprite;
         radarBg.raycastTarget = false;
 
         // Punto blanco central del jugador
@@ -220,17 +277,40 @@ public class TacticalHUDAddon : MonoBehaviour
         if (upg != null)
         {
             bool showShield = upg.maxShield > 0f;
-            if (shieldGroup != null) shieldGroup.SetActive(showShield);
+            if (shieldGroup != null && shieldGroup.activeSelf != showShield)
+                shieldGroup.SetActive(showShield);
             if (showShield)
             {
-                if (shieldFillImg != null) shieldFillImg.fillAmount = Mathf.Clamp01(upg.currentShield / upg.maxShield);
-                if (shieldLabel != null) shieldLabel.text = $"ESCUDO: {upg.currentShield:0}/{upg.maxShield:0}";
+                float fill = Mathf.Clamp01(upg.currentShield / upg.maxShield);
+                if (shieldFillImg != null && !Mathf.Approximately(fill, lastShieldFill))
+                {
+                    lastShieldFill = fill;
+                    shieldFillImg.fillAmount = fill;
+                }
+                if (shieldLabel != null)
+                {
+                    string sTxt = $"ESCUDO: {upg.currentShield:0}/{upg.maxShield:0}";
+                    if (sTxt != lastShieldText)
+                    {
+                        lastShieldText = sTxt;
+                        shieldLabel.text = sTxt;
+                    }
+                }
             }
 
             if (buffsLabel != null)
-                buffsLabel.text = upg.GetActiveBuffsText();
+            {
+                string bTxt = upg.GetActiveBuffsText();
+                if (bTxt != lastBuffsText)
+                {
+                    lastBuffsText = bTxt;
+                    buffsLabel.text = bTxt;
+                    if (buffsBgObj != null)
+                        buffsBgObj.SetActive(!string.IsNullOrEmpty(bTxt));
+                }
+            }
         }
-        else if (shieldGroup != null)
+        else if (shieldGroup != null && shieldGroup.activeSelf)
         {
             shieldGroup.SetActive(false);
         }
@@ -239,18 +319,24 @@ public class TacticalHUDAddon : MonoBehaviour
         if (weaponManager == null) weaponManager = FindFirstObjectByType<WeaponManager>();
         if (weaponManager != null && weaponStripLabel != null)
         {
-            string strip = "";
+            sb.Clear();
+            int activeIdx = weaponManager.CurrentIndex;
             for (int i = 0; i < weaponManager.weapons.Count; i++)
             {
                 var w = weaponManager.weapons[i];
                 if (!w.unlocked) continue;
-                bool isCurrent = GameManager.Instance != null && GameManager.Instance.ammoText != null &&
-                                 GameManager.Instance.ammoText.text.StartsWith(w.displayName);
-                strip += isCurrent
-                    ? $"<color=#FFD84A><b>[{i + 1}] {w.displayName}</b></color>   "
-                    : $"[{i + 1}] {w.displayName}   ";
+                if (sb.Length > 0) sb.Append("   ");
+                if (i == activeIdx)
+                    sb.Append("<color=#FFD84A><b>[").Append(i + 1).Append("] ").Append(w.displayName).Append("</b></color>");
+                else
+                    sb.Append('[').Append(i + 1).Append("] ").Append(w.displayName);
             }
-            weaponStripLabel.text = strip.Trim();
+            string strip = sb.ToString();
+            if (strip != lastWeaponStrip)
+            {
+                lastWeaponStrip = strip;
+                weaponStripLabel.text = strip;
+            }
         }
 
         // Actualizar Radar cada 0.12s (0 lag)
@@ -279,11 +365,16 @@ public class TacticalHUDAddon : MonoBehaviour
         if (heliTr != null && dotIdx < radarDots.Count)
             PlaceDot(dotIdx++, heliTr.position, new Color(0.25f, 0.85f, 1f), 9f);
 
+        float safeRange = Mathf.Max(1f, radarRange);
+
         // 3. Cofres sin abrir (Dorado)
-        foreach (LootChest ch in FindObjectsByType<LootChest>(FindObjectsSortMode.None))
+        if (cachedChests == null)
+            cachedChests = FindObjectsByType<LootChest>(FindObjectsSortMode.None);
+
+        foreach (LootChest ch in cachedChests)
         {
             if (ch == null || ch.IsOpened || dotIdx >= radarDots.Count) continue;
-            if (Vector3.Distance(playerTr.position, ch.transform.position) <= radarRange)
+            if (Vector3.Distance(playerTr.position, ch.transform.position) <= safeRange)
                 PlaceDot(dotIdx++, ch.transform.position, new Color(1f, 0.82f, 0.2f), 6.5f);
         }
 
@@ -291,7 +382,7 @@ public class TacticalHUDAddon : MonoBehaviour
         foreach (EnemyHealth eh in FindObjectsByType<EnemyHealth>(FindObjectsSortMode.None))
         {
             if (eh == null || eh.salud <= 0f || dotIdx >= radarDots.Count) continue;
-            if (Vector3.Distance(playerTr.position, eh.transform.position) <= radarRange)
+            if (Vector3.Distance(playerTr.position, eh.transform.position) <= safeRange)
                 PlaceDot(dotIdx++, eh.transform.position, new Color(1f, 0.22f, 0.2f), 7f);
         }
 
@@ -304,7 +395,8 @@ public class TacticalHUDAddon : MonoBehaviour
         Vector3 delta = worldPos - playerTr.position;
         Vector3 localDelta = Quaternion.Euler(0f, -playerTr.eulerAngles.y, 0f) * delta;
 
-        Vector2 planar = new Vector2(localDelta.x, localDelta.z) / radarRange * (radarRadiusPx - 8f);
+        float safeRange = Mathf.Max(1f, radarRange);
+        Vector2 planar = new Vector2(localDelta.x, localDelta.z) / safeRange * (radarRadiusPx - 8f);
         if (planar.magnitude > radarRadiusPx - 7f)
             planar = planar.normalized * (radarRadiusPx - 7f);
 
@@ -320,9 +412,9 @@ public class TacticalHUDAddon : MonoBehaviour
         radarDotArrows[idx].text = dy > 2.4f ? "▲" : (dy < -2.4f ? "▼" : "");
     }
 
-    private static Sprite CreateCircleSprite(int size, Color fill, Color border)
+    private static Sprite CreateCircleSprite(int size, Color fill, Color border, out Texture2D tex)
     {
-        Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+        tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
         float r = size * 0.5f;
         for (int y = 0; y < size; y++)
         {

@@ -12,6 +12,7 @@ public class FloatingDamageText : MonoBehaviour
     private float elapsed = 0f;
     private Vector3 driftVelocity;
     private Color baseColor;
+    private Camera cachedCam;
 
     public static void Spawn(Vector3 worldPos, float amount, bool isCrit = false, string customLabel = null)
     {
@@ -34,6 +35,7 @@ public class FloatingDamageText : MonoBehaviour
         comp.baseColor = tmp.color;
         comp.lifetime = isCrit ? 1.05f : 0.78f;
         comp.driftVelocity = new Vector3(Random.Range(-0.35f, 0.35f), isCrit ? 1.85f : 1.35f, Random.Range(-0.35f, 0.35f));
+        comp.cachedCam = Camera.main;
     }
 
     void Update()
@@ -43,9 +45,13 @@ public class FloatingDamageText : MonoBehaviour
 
         transform.position += driftVelocity * (1f - t * 0.55f) * Time.deltaTime;
 
-        Camera cam = Camera.main;
-        if (cam != null)
-            transform.rotation = Quaternion.LookRotation(transform.position - cam.transform.position);
+        if (cachedCam == null) cachedCam = Camera.main;
+        if (cachedCam != null)
+        {
+            Vector3 dir = transform.position - cachedCam.transform.position;
+            if (dir.sqrMagnitude > 0.0001f)
+                transform.rotation = Quaternion.LookRotation(dir);
+        }
 
         if (label != null)
         {

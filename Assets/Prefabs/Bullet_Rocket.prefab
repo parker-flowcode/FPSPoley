@@ -1,6 +1,6 @@
 %YAML 1.1
 %TAG !u! tag:unity3d.com,2011:
---- !u!1 &4353083966505156008
+--- !u!1 &19581795158622211
 GameObject:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -8,9 +8,9 @@ GameObject:
   m_PrefabAsset: {fileID: 0}
   serializedVersion: 6
   m_Component:
-  - component: {fileID: 67716284475786568}
-  - component: {fileID: 8014458563022004843}
-  - component: {fileID: 4677996683624841826}
+  - component: {fileID: 8629935718860840672}
+  - component: {fileID: 3549624945278467495}
+  - component: {fileID: 6277841829659167548}
   m_Layer: 0
   m_Name: SM_Bullet_01
   m_TagString: Untagged
@@ -18,13 +18,13 @@ GameObject:
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
   m_IsActive: 1
---- !u!4 &67716284475786568
+--- !u!4 &8629935718860840672
 Transform:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 4353083966505156008}
+  m_GameObject: {fileID: 19581795158622211}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
   m_LocalPosition: {x: 0, y: 0, z: 0}
@@ -33,21 +33,21 @@ Transform:
   m_Children: []
   m_Father: {fileID: 1725483261635217932}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!33 &8014458563022004843
+--- !u!33 &3549624945278467495
 MeshFilter:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 4353083966505156008}
+  m_GameObject: {fileID: 19581795158622211}
   m_Mesh: {fileID: -5531391580744767754, guid: aa2e241198c8dc7449419404ee07a75b, type: 3}
---- !u!23 &4677996683624841826
+--- !u!23 &6277841829659167548
 MeshRenderer:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 4353083966505156008}
+  m_GameObject: {fileID: 19581795158622211}
   m_Enabled: 1
   m_CastShadows: 1
   m_ReceiveShadows: 1
@@ -119,7 +119,7 @@ Transform:
   m_LocalScale: {x: 0.65, y: 0.65, z: 0.65}
   m_ConstrainProportionsScale: 0
   m_Children:
-  - {fileID: 67716284475786568}
+  - {fileID: 8629935718860840672}
   m_Father: {fileID: 3086378997635136203}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &8998695562926293108
@@ -283,6 +283,8 @@ MonoBehaviour:
   sweepRadius: 0.22
   shooterRoot: {fileID: 0}
   isSniperBullet: 0
+  spawnOrigin: {x: 0, y: 0, z: 0}
+  hasSpawnOrigin: 0
   isExplosive: 1
   explosionRadius: 7.5
   explosionFxPrefab: {fileID: 0}

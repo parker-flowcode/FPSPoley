@@ -176,7 +176,7 @@ public class PlayerHealth : MonoBehaviour
         }
     }
 
-    public bool Curar(float cantidad, bool stopBleeding = true)
+    public bool Curar(float cantidad, bool stopBleeding = true, bool showFlash = true)
     {
         if (isDying) return false;
         if (GameManager.Instance != null && !GameManager.Instance.IsGameplayActive)
@@ -198,7 +198,8 @@ public class PlayerHealth : MonoBehaviour
             GameManager.Instance.UpdateHealthHUD(currentHealth, maxHealth);
             GameManager.Instance.SetBleedingOverlayState(isBleeding);
             GameManager.Instance.UpdateBandageHUD(currentBandages, maxBandages, isBleeding);
-            GameManager.Instance.FlashHealOverlay();
+            if (showFlash)
+                GameManager.Instance.FlashHealOverlay();
         }
 
         return true;
@@ -349,10 +350,15 @@ public class PlayerHealth : MonoBehaviour
         Quaternion camStartRot = mainCam != null ? mainCam.transform.rotation : transform.rotation;
 
         float floorY = transform.position.y;
-        if (Physics.Raycast(camStartPos, Vector3.down, out RaycastHit floorHit, 5f, ~0, QueryTriggerInteraction.Ignore))
+        float bestFloorDist = float.MaxValue;
+        RaycastHit[] floorHits = Physics.RaycastAll(camStartPos, Vector3.down, 5f, ~0, QueryTriggerInteraction.Ignore);
+        foreach (RaycastHit fh in floorHits)
         {
-            if (!floorHit.transform.IsChildOf(transform))
-                floorY = floorHit.point.y;
+            if (fh.collider != null && !fh.transform.IsChildOf(transform) && fh.distance < bestFloorDist)
+            {
+                bestFloorDist = fh.distance;
+                floorY = fh.point.y;
+            }
         }
         float fallSide = Random.value > 0.5f ? 1f : -1f;
         Vector3 camGroundPos = new Vector3(camStartPos.x, Mathf.Max(floorY + 0.28f, camStartPos.y - 1.25f), camStartPos.z)
@@ -369,6 +375,12 @@ public class PlayerHealth : MonoBehaviour
 
         while (elapsed < totalWait)
         {
+            if (gm != null && gm.IsGameOver)
+            {
+                deathCoroutine = null;
+                yield break;
+            }
+
             float dt = Time.unscaledDeltaTime;
             elapsed += dt;
 
@@ -423,6 +435,12 @@ public class PlayerHealth : MonoBehaviour
         float ft = 0f;
         while (ft < fadeOutDur)
         {
+            if (gm != null && gm.IsGameOver)
+            {
+                deathCoroutine = null;
+                yield break;
+            }
+
             ft += Time.unscaledDeltaTime;
             float a = Mathf.Clamp01(ft / fadeOutDur);
             if (gm != null)
@@ -432,12 +450,22 @@ public class PlayerHealth : MonoBehaviour
             }
             yield return null;
         }
+        if (gm != null && gm.IsGameOver)
+        {
+            deathCoroutine = null;
+            yield break;
+        }
         if (gm != null) gm.SetDeathBlackoutAlpha(1f);
 
         PerformRespawnReset(brain, weaponHolder, weaponStartPos, weaponStartRot);
 
         if (gm != null)
         {
+            if (gm.IsGameOver)
+            {
+                deathCoroutine = null;
+                yield break;
+            }
             gm.HidePlayerDeathScreen();
             gm.SetDeathBlackoutAlpha(1f);
             gm.SetGameState(GameManager.GameState.Playing);
@@ -477,6 +505,10 @@ public class PlayerHealth : MonoBehaviour
         if (controller != null)
             controller.enabled = true;
 
+        PlayerController pc = GetComponent<PlayerController>();
+        if (pc != null)
+            pc.ResetMovementState();
+
         if (weaponHolder != null)
         {
             weaponHolder.localPosition = weaponStartPos;
@@ -496,6 +528,11 @@ public class PlayerHealth : MonoBehaviour
 
     public void Respawn()
     {
+        if (deathCoroutine != null)
+        {
+            StopCoroutine(deathCoroutine);
+            deathCoroutine = null;
+        }
         PerformRespawnReset(null, null, Vector3.zero, Quaternion.identity);
         SoundManager.Instance?.PlayPlayerRespawn();
         if (GameManager.Instance != null)

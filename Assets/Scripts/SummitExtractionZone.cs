@@ -117,13 +117,13 @@ public class SummitExtractionZone : MonoBehaviour
 
     private void OnTriggerEnter(Collider other)
     {
-        if (other.CompareTag("Player") || other.GetComponentInParent<PlayerController>() != null)
+        if (other.GetComponent<PlayerController>() != null)
             ActivePlayerInsideZone = this;
     }
 
     private void OnTriggerExit(Collider other)
     {
-        if (ActivePlayerInsideZone == this && (other.CompareTag("Player") || other.GetComponentInParent<PlayerController>() != null))
+        if (ActivePlayerInsideZone == this && other.GetComponent<PlayerController>() != null)
             ActivePlayerInsideZone = null;
     }
 

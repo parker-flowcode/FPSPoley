@@ -130,7 +130,8 @@ public class PlayerController : MonoBehaviour
             wantsSprint = Keyboard.current.leftShiftKey.isPressed && inputZ > 0.1f;
             wantsCrouch = Keyboard.current.qKey.isPressed || Keyboard.current.leftCtrlKey.isPressed;
 
-            if (Keyboard.current.spaceKey.wasPressedThisFrame)
+            if (Keyboard.current.spaceKey.wasPressedThisFrame &&
+                Time.unscaledTime - TutorialManager.LastClosedUnscaledTime > 0.14f)
                 jumpBufferTimer = jumpBufferTime;
             else
                 jumpBufferTimer = Mathf.Max(0f, jumpBufferTimer - dt);
@@ -194,14 +195,19 @@ public class PlayerController : MonoBehaviour
     {
         float targetHeight = wantsCrouch ? crouchHeight : standingHeight;
 
-        // Comprobar si hay techo encima antes de permitir levantarse
+        // Comprobar si hay techo encima antes de permitir levantarse (ignorando colliders propios)
         if (!wantsCrouch && controller.height < standingHeight - 0.05f)
         {
             float checkDist = standingHeight - controller.height + 0.15f;
             Vector3 origin = transform.position + controller.center + Vector3.up * (controller.height * 0.5f - controller.radius);
-            if (Physics.SphereCast(origin, controller.radius * 0.85f, Vector3.up, out _, checkDist, ~0, QueryTriggerInteraction.Ignore))
+            RaycastHit[] ceilingHits = Physics.SphereCastAll(origin, controller.radius * 0.85f, Vector3.up, checkDist, ~0, QueryTriggerInteraction.Ignore);
+            foreach (RaycastHit ch in ceilingHits)
             {
-                targetHeight = crouchHeight;
+                if (ch.collider != null && !ch.transform.IsChildOf(transform))
+                {
+                    targetHeight = crouchHeight;
+                    break;
+                }
             }
         }
 
@@ -220,5 +226,19 @@ public class PlayerController : MonoBehaviour
         }
 
         return newHeight < (standingHeight + crouchHeight) * 0.5f;
+    }
+
+    /// <summary>
+    /// Limpia velocidades acumuladas e inputs de salto (al reaparecer o salir de ascensor/cinemática).
+    /// </summary>
+    public void ResetMovementState()
+    {
+        horizontalVelocity = Vector3.zero;
+        verticalVelocity = 0f;
+        lastAirVerticalVelocity = 0f;
+        coyoteTimer = 0f;
+        jumpBufferTimer = 0f;
+        stepDistanceAccum = 0f;
+        wasGrounded = controller != null && controller.isGrounded;
     }
 }

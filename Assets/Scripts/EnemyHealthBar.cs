@@ -51,6 +51,10 @@ public class EnemyHealthBar : MonoBehaviour
             transform.position = target.position + worldOffset;
 
         if (mainCam != null)
-            transform.rotation = Quaternion.LookRotation(transform.position - mainCam.transform.position);
+        {
+            Vector3 dir = transform.position - mainCam.transform.position;
+            if (dir.sqrMagnitude > 0.0001f)
+                transform.rotation = Quaternion.LookRotation(dir);
+        }
     }
 }

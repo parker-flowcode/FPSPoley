@@ -515,7 +515,7 @@ public static class FPSPoleySetup
         }
 
         // 2. Asegurar GraphicRaycaster en el Canvas HUD para recibir clics en botones
-        Canvas canvas = Object.FindFirstObjectByType<Canvas>();
+        Canvas canvas = FindMainHudCanvas();
         if (canvas != null && canvas.GetComponent<GraphicRaycaster>() == null)
         {
             canvas.gameObject.AddComponent<GraphicRaycaster>();
@@ -2759,10 +2759,26 @@ public static class FPSPoleySetup
         return saved;
     }
 
+    private static Canvas FindMainHudCanvas()
+    {
+        GameManager gm = Object.FindFirstObjectByType<GameManager>();
+        if (gm != null && gm.timerText != null)
+        {
+            Canvas c = gm.timerText.GetComponentInParent<Canvas>();
+            if (c != null) return c;
+        }
+        foreach (Canvas c in Object.FindObjectsByType<Canvas>(FindObjectsSortMode.None))
+        {
+            if (c != null && c.renderMode == RenderMode.ScreenSpaceOverlay && c.name != "EnemyHealthCanvas")
+                return c;
+        }
+        return null;
+    }
+
     private static void SetupHUD()
     {
         GameManager gm = Object.FindFirstObjectByType<GameManager>();
-        Canvas canvas = Object.FindFirstObjectByType<Canvas>();
+        Canvas canvas = FindMainHudCanvas();
         if (gm == null || canvas == null) return;
 
         TMP_FontAsset font = gm.timerText != null ? gm.timerText.font : null;

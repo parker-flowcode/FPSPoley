@@ -37,6 +37,13 @@ public class LootChest : MonoBehaviour
     private Quaternion lidClosedLocalRot = Quaternion.identity;
     private bool lidRotCached = false;
     private Vector3 initialScale = Vector3.one;
+    private static readonly Dictionary<ChestRarity, Material> CachedBurstMaterials = new Dictionary<ChestRarity, Material>();
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void ResetChestMaterialsCache()
+    {
+        CachedBurstMaterials.Clear();
+    }
 
     public bool IsOpened => isOpened;
 
@@ -263,15 +270,23 @@ public class LootChest : MonoBehaviour
         shape.radius = 0.35f;
 
         var rend = fxObj.GetComponent<ParticleSystemRenderer>();
-        Shader sh = Shader.Find("Universal Render Pipeline/Particles/Unlit") ?? Shader.Find("Universal Render Pipeline/Unlit");
-        if (rend != null && sh != null)
+        if (rend != null)
         {
-            Material mat = new Material(sh);
-            if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", col);
-            if (mat.HasProperty("_Surface")) mat.SetFloat("_Surface", 1f);
-            if (mat.HasProperty("_Blend")) mat.SetFloat("_Blend", 2f);
-            mat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
-            rend.material = mat;
+            if (!CachedBurstMaterials.TryGetValue(rarity, out Material mat) || mat == null)
+            {
+                Shader sh = Shader.Find("Universal Render Pipeline/Particles/Unlit") ?? Shader.Find("Universal Render Pipeline/Unlit");
+                if (sh != null)
+                {
+                    mat = new Material(sh);
+                    if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", col);
+                    if (mat.HasProperty("_Surface")) mat.SetFloat("_Surface", 1f);
+                    if (mat.HasProperty("_Blend")) mat.SetFloat("_Blend", 2f);
+                    mat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+                    CachedBurstMaterials[rarity] = mat;
+                }
+            }
+            if (mat != null)
+                rend.sharedMaterial = mat;
         }
 
         ps.Play();

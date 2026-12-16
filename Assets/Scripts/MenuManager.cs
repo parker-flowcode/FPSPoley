@@ -113,7 +113,7 @@ public class MenuManager : MonoBehaviour
         bool escPressed = Keyboard.current.escapeKey.wasPressedThisFrame;
         bool pPressed = Keyboard.current.pKey.wasPressedThisFrame;
 
-        if (controlsPanel != null && controlsPanel.activeSelf && escPressed)
+        if (controlsPanel != null && controlsPanel.activeSelf && (escPressed || pPressed))
         {
             CloseControlsPanel();
             return;
@@ -231,8 +231,9 @@ public class MenuManager : MonoBehaviour
 
         if (endSubtitleText != null)
         {
+            int swatWaves = wm != null ? Mathf.Max(1, wm.swatWaves) : 4;
             endSubtitleText.text = isVictory
-                ? "Has derrotado las 2 oleadas SWAT, sobrevivido al Modo Pesadilla y asegurado el helicóptero de extracción."
+                ? $"Has derrotado las {swatWaves} oleadas SWAT, sobrevivido al Modo Pesadilla y asegurado el helicóptero de extracción."
                 : "La contrarreloj ha llegado a cero antes de completar la extracción en la cima.";
         }
 
@@ -634,8 +635,8 @@ public class MenuManager : MonoBehaviour
         // Columna Derecha: Armas, Equipo y Sistema
         TMP_Text rightCol = CreateText(card, "RightControls",
             "<color=#FFD166><b>ARMAS, EQUIPO Y MENÚ</b></color>\n\n" +
-            "<b>[1 - 5] / Rueda</b>  Cambiar arma\n" +
-            "<b>[V] / [6]</b>          Cuchillo táctico\n" +
+            "<b>[1 - 8] / Rueda</b>  Cambiar arma\n" +
+            "<b>[V] / [9]</b>          Cuchillo táctico\n" +
             "<b>[H]</b>                 Usar venda (detiene sangrado)\n" +
             "<b>[R] / [G]</b>          Recargar / Granada RGD-5\n" +
             "<b>[E] / [Esc]</b>       Interactuar / Pausa",

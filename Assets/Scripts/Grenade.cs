@@ -70,6 +70,7 @@ public class Grenade : MonoBehaviour
         hasExploded = true;
 
         Vector3 center = transform.position;
+        Vector3 blastOrigin = center + Vector3.up * 0.25f;
         Collider[] hits = Physics.OverlapSphere(center, explosionRadius, ~0, QueryTriggerInteraction.Ignore);
 
         HashSet<EnemyHealth> damagedEnemies = new HashSet<EnemyHealth>();
@@ -91,16 +92,22 @@ public class Grenade : MonoBehaviour
             EnemyHealth enemy = col.GetComponentInParent<EnemyHealth>();
             if (enemy != null && damagedEnemies.Add(enemy))
             {
-                enemy.RecibirDaño(dmg);
-                enemiesHit++;
+                if (!IsBlastOccluded(blastOrigin, enemy.transform.position + Vector3.up * 1.0f, enemy.transform))
+                {
+                    enemy.RecibirDaño(dmg);
+                    enemiesHit++;
+                }
             }
 
             PlayerHealth player = col.GetComponentInParent<PlayerHealth>();
             if (player != null && damagedPlayers.Add(player))
             {
-                float selfDmg = dmg * selfDamageMultiplier;
-                if (selfDmg >= 1f)
-                    player.RecibirDaño(selfDmg, bleedChance: 0.35f, damageSourcePos: center);
+                if (!IsBlastOccluded(blastOrigin, player.transform.position + Vector3.up * 1.0f, player.transform))
+                {
+                    float selfDmg = dmg * selfDamageMultiplier;
+                    if (selfDmg >= 1f)
+                        player.RecibirDaño(selfDmg, bleedChance: 0.35f, damageSourcePos: center);
+                }
             }
 
             Rigidbody rb = col.attachedRigidbody;
@@ -128,6 +135,24 @@ public class Grenade : MonoBehaviour
             GameManager.Instance.ShowMessage($"¡Granada impactó a {enemiesHit} enemigos!", 1.8f);
 
         Destroy(gameObject);
+    }
+
+    private bool IsBlastOccluded(Vector3 origin, Vector3 targetPos, Transform targetRoot)
+    {
+        Vector3 dir = targetPos - origin;
+        float dist = dir.magnitude;
+        if (dist <= 0.15f) return false;
+
+        RaycastHit[] hits = Physics.RaycastAll(origin, dir / dist, dist, ~0, QueryTriggerInteraction.Ignore);
+        foreach (RaycastHit h in hits)
+        {
+            if (h.collider == null) continue;
+            if (h.collider.transform.IsChildOf(transform)) continue;
+            if (targetRoot != null && h.collider.transform.IsChildOf(targetRoot)) continue;
+            if (h.collider.GetComponentInParent<Bullet>() != null || h.collider.GetComponentInParent<Grenade>() != null) continue;
+            return true;
+        }
+        return false;
     }
 
     private void SpawnExplosionFlash(Vector3 pos)

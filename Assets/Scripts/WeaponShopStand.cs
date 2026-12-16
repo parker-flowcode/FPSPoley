@@ -51,11 +51,19 @@ public class WeaponShopStand : MonoBehaviour
             return;
         }
 
+        if (!wm.HasWeaponSlot(weaponId))
+        {
+            GameManager.Instance.ShowMessage($"Arma no disponible en el arsenal: {weaponName}", 2f);
+            return;
+        }
+
         if (GameManager.Instance.SpendDepositedCoins(coinCost))
         {
-            wm.UnlockAndEquip(weaponId);
-            SoundManager.Instance?.PlayBuyWeapon();
-            GameManager.Instance.ShowMessage($"¡Comprada y equipada: {weaponName}!", 2.2f);
+            if (wm.UnlockAndEquip(weaponId))
+            {
+                SoundManager.Instance?.PlayBuyWeapon();
+                GameManager.Instance.ShowMessage($"¡Comprada y equipada: {weaponName}!", 2.2f);
+            }
         }
         else
         {

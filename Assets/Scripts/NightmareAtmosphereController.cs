@@ -201,14 +201,14 @@ public class NightmareAtmosphereController : MonoBehaviour
         bool needsUpdate = !Mathf.Approximately(currentIntensity, targetIntensity) || currentIntensity > 0.005f;
         if (!needsUpdate) return;
 
-        currentIntensity = Mathf.MoveTowards(currentIntensity, targetIntensity, Time.deltaTime * transitionSpeed);
+        currentIntensity = Mathf.MoveTowards(currentIntensity, targetIntensity, Time.unscaledDeltaTime * transitionSpeed);
         ApplyAtmosphere(currentIntensity);
     }
 
     private void ApplyAtmosphere(float t)
     {
         float smooth = t * t * (3f - 2f * t);
-        float pulse = smooth > 0.05f ? (Mathf.Sin(Time.time * 2.15f) * 0.045f * smooth) : 0f;
+        float pulse = smooth > 0.05f ? (Mathf.Sin(Time.unscaledTime * 2.15f) * 0.045f * smooth) : 0f;
 
         if (runtimeSkyboxMat != null)
         {

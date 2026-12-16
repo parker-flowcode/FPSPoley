@@ -17,7 +17,8 @@ public class WaveManager : MonoBehaviour
     public int totalWaves = 5;
     public int swatWaves = 4;
     public bool endlessSurvivalMode = false;
-    public float timeBetweenWaves = 15f;
+    public float initialPrepTime = 18f;
+    public float timeBetweenWaves = 18f;
     public float bonusTimePerWave = 45f;
 
     [Header("Prefabs de Enemigos SWAT (Rondas 1 y 2)")]
@@ -46,6 +47,8 @@ public class WaveManager : MonoBehaviour
     private bool isIntermissionActive = false;
     private bool nightmareReinforcementsPending = false;
     private Transform squadContainer;
+    private Transform cachedPlayerTr;
+    private LootChest[] cachedChests;
 
     public int CurrentWave => currentWave;
     public int TotalWaves => totalWaves;
@@ -72,13 +75,14 @@ public class WaveManager : MonoBehaviour
 
         if (extractionZone == null)
             extractionZone = FindFirstObjectByType<SummitExtractionZone>();
+        cachedPlayerTr = FindFirstObjectByType<PlayerController>()?.transform;
+        cachedChests = FindObjectsByType<LootChest>(FindObjectsSortMode.None);
 
         // Asegurar 2 oleadas SWAT + 1 Ronda Final Pesadilla
         if (swatWaves < 1) swatWaves = 2;
         if (totalWaves < swatWaves + 1) totalWaves = swatWaves + 1;
 
         EnemyHealth[] initialEnemies = FindObjectsByType<EnemyHealth>(FindObjectsSortMode.None);
-        aliveEnemies = initialEnemies.Length;
 
         // Respaldo: si se borraron spawnPoints manualmente, capturar las posiciones de los enemigos iniciales
         if (spawnPoints.Count == 0 && initialEnemies.Length > 0)
@@ -86,18 +90,147 @@ public class WaveManager : MonoBehaviour
             foreach (EnemyHealth eh in initialEnemies)
                 if (eh != null) spawnPoints.Add(eh.transform.position);
         }
+
         currentWave = 1;
         extractionReady = false;
 
         if (extractionZone != null)
             extractionZone.SetExtractionReady(false);
 
+        // Si hay fase de preparación inicial, limpiar enemigos pre-colocados para que la partida empiece en paz en la Base
+        if (initialPrepTime > 0f && spawnPoints.Count > 0)
+        {
+            foreach (EnemyHealth eh in initialEnemies)
+            {
+                if (eh != null)
+                {
+                    eh.SuppressDeathEvent();
+                    Destroy(eh.gameObject);
+                }
+            }
+            aliveEnemies = 0;
+            StartCoroutine(InitialPrepAndWaveOneRoutine());
+            return;
+        }
+
+        aliveEnemies = initialEnemies.Length;
         UpdateHUD();
 
         if (aliveEnemies == 0 && spawnPoints.Count > 0)
         {
             StartCoroutine(SpawnSwatWaveRoutine(1, false));
         }
+    }
+
+    private IEnumerator InitialPrepAndWaveOneRoutine()
+    {
+        spawningNextWave = true;
+        isIntermissionActive = true;
+
+        // Esperar a que el jugador salga del Menú Principal o del Tutorial
+        while (GameManager.Instance != null && !GameManager.Instance.IsGameplayActive)
+        {
+            if (GameManager.Instance.IsGameOver)
+            {
+                isIntermissionActive = false;
+                spawningNextWave = false;
+                yield break;
+            }
+            yield return null;
+        }
+
+        float totalPrep = Mathf.Max(5f, initialPrepTime);
+        float waitRemaining = totalPrep;
+        Color prepColor = new Color(0.32f, 0.86f, 1f);
+
+        if (GameManager.Instance != null)
+        {
+            GameManager.Instance.ShowCombatCallout(
+                "¡PREPARACIÓN INICIAL!",
+                $"EXPLORA LA CASA BASE Y EQUÍPATE ({totalPrep:0}s)  |  PULSA [F] PARA EMPEZAR YA",
+                prepColor,
+                3.4f
+            );
+        }
+
+        int lastShownSec = -1;
+        while (waitRemaining > 0f)
+        {
+            if (GameManager.Instance != null && GameManager.Instance.IsGameOver)
+            {
+                GameManager.Instance.HideIntermissionBanner();
+                isIntermissionActive = false;
+                spawningNextWave = false;
+                yield break;
+            }
+
+            if (GameManager.Instance == null || GameManager.Instance.IsGameplayActive)
+            {
+                if (Keyboard.current != null && Keyboard.current.fKey.wasPressedThisFrame)
+                {
+                    SoundManager.Instance?.PlayUIClick(1.2f);
+                    break;
+                }
+
+                waitRemaining -= Time.deltaTime;
+                int sec = Mathf.CeilToInt(Mathf.Max(0f, waitRemaining));
+                if (GameManager.Instance != null)
+                {
+                    GameManager.Instance.ShowIntermissionBanner(
+                        $"PREPARACIÓN INICIAL — {sec}s",
+                        $"Explora la Casa Base (armas, mejoras y suministros)  |  Pulsa [F] para iniciar Oleada 1/{swatWaves}",
+                        waitRemaining,
+                        totalPrep,
+                        prepColor
+                    );
+                }
+
+                if (sec != lastShownSec && sec > 0)
+                {
+                    lastShownSec = sec;
+                    if (GameManager.Instance != null && GameManager.Instance.waveText != null)
+                    {
+                        GameManager.Instance.waveText.color = prepColor;
+                        GameManager.Instance.waveText.text = $"PREPARACIÓN: {sec}s  |  Oleada 1/{swatWaves}  |  [F] Empezar ya";
+                    }
+                    if (sec <= 3)
+                        SoundManager.Instance?.PlayNightmareCountdownTick(sec);
+                }
+            }
+            yield return null;
+        }
+
+        GameManager.Instance?.HideIntermissionBanner();
+        isIntermissionActive = false;
+
+        if (GameManager.Instance != null && GameManager.Instance.IsGameOver)
+        {
+            spawningNextWave = false;
+            yield break;
+        }
+
+        currentWave = 1;
+        SpawnSwatEnemiesForWave(1);
+        spawningNextWave = false;
+        UpdateHUD();
+
+        if (aliveEnemies == 0)
+        {
+            Debug.LogWarning("[WaveManager] No se pudo generar ningún enemigo SWAT en Oleada 1. Avanzando fase.");
+            HandleEnemyDied(null);
+            yield break;
+        }
+
+        if (GameManager.Instance != null)
+        {
+            GameManager.Instance.ShowCombatCallout(
+                $"¡OLEADA SWAT 1/{swatWaves}!",
+                $"{aliveEnemies} SOLDADOS EN CAMINO  |  DEFIENDE LA POSICIÓN Y RECOGE MONEDAS",
+                new Color(1f, 0.56f, 0.24f),
+                2.8f
+            );
+        }
+        SoundManager.Instance?.PlayWaveStart();
     }
 
     private void HandleEnemyDied(EnemyHealth deadEnemy)
@@ -108,7 +241,7 @@ public class WaveManager : MonoBehaviour
         aliveEnemies = Mathf.Max(0, aliveEnemies - 1);
         UpdateHUD();
 
-        if (aliveEnemies == 0 && !spawningNextWave && !nightmareReinforcementsPending && !extractionReady)
+        if (aliveEnemies == 0 && !spawningNextWave && !nightmareReinforcementsPending && (!extractionReady || endlessSurvivalMode))
         {
             if (currentWave < swatWaves)
             {
@@ -123,12 +256,14 @@ public class WaveManager : MonoBehaviour
                 // ¡Modo Pesadilla superado! Devolver el cielo a la normalidad
                 NightmareAtmosphereController.Instance?.SetNightmareIntensity(0f, 3.2f);
                 allWavesCleared = true;
-                CheckAndUnlockExtractionIfReady();
+                if (!extractionReady)
+                    CheckAndUnlockExtractionIfReady();
 
                 // Si el modo Supervivencia Infinita está activo, reabastecer cofres y lanzar nueva oleada escalada
                 if (endlessSurvivalMode)
                 {
-                    foreach (LootChest ch in FindObjectsByType<LootChest>(FindObjectsSortMode.None))
+                    if (cachedChests == null) cachedChests = FindObjectsByType<LootChest>(FindObjectsSortMode.None);
+                    foreach (LootChest ch in cachedChests)
                         if (ch != null) ch.ResetChest();
                     StartCoroutine(SpawnSwatWaveRoutine(currentWave + 1, true));
                 }
@@ -173,12 +308,15 @@ public class WaveManager : MonoBehaviour
                 4.2f
             );
 
-            float waitRemaining = Mathf.Max(5f, timeBetweenWaves);
+            float totalWait = Mathf.Max(5f, timeBetweenWaves);
+            float waitRemaining = totalWait;
+            Color restColor = new Color(0.28f, 0.92f, 0.56f);
             int lastShownSec = -1;
             while (waitRemaining > 0f)
             {
                 if (GameManager.Instance != null && GameManager.Instance.IsGameOver)
                 {
+                    GameManager.Instance.HideIntermissionBanner();
                     isIntermissionActive = false;
                     spawningNextWave = false;
                     yield break;
@@ -193,7 +331,14 @@ public class WaveManager : MonoBehaviour
                     }
 
                     waitRemaining -= Time.deltaTime;
-                    int sec = Mathf.CeilToInt(waitRemaining);
+                    int sec = Mathf.CeilToInt(Mathf.Max(0f, waitRemaining));
+                    GameManager.Instance?.ShowIntermissionBanner(
+                        $"DESCANSO TÁCTICO — {sec}s  (Sig. Oleada {nextWave}/{swatWaves})",
+                        "Vuelve a la Casa Base: deposita monedas, compra armas/mejoras y cúrate  |  Pulsa [F] para empezar ya",
+                        waitRemaining,
+                        totalWait,
+                        restColor
+                    );
                     if (sec != lastShownSec && sec > 0)
                     {
                         lastShownSec = sec;
@@ -204,6 +349,7 @@ public class WaveManager : MonoBehaviour
                 }
                 yield return null;
             }
+            GameManager.Instance?.HideIntermissionBanner();
             isIntermissionActive = false;
         }
         else
@@ -222,6 +368,13 @@ public class WaveManager : MonoBehaviour
         SpawnSwatEnemiesForWave(currentWave);
         spawningNextWave = false;
         UpdateHUD();
+
+        if (aliveEnemies == 0)
+        {
+            Debug.LogWarning("[WaveManager] No se pudo generar ningún enemigo SWAT en esta oleada (revisa prefabs o spawnPoints). Avanzando fase.");
+            HandleEnemyDied(null);
+            yield break;
+        }
 
         if (GameManager.Instance != null)
             GameManager.Instance.ShowMessage($"¡OLEADA SWAT {currentWave}/{swatWaves} INICIADA! ({aliveEnemies} SWAT)", 2.8f);
@@ -244,17 +397,20 @@ public class WaveManager : MonoBehaviour
                 3.6f
             );
 
-            float prepWait = Mathf.Max(8f, timeBetweenWaves);
+            float totalPrep = Mathf.Max(8f, timeBetweenWaves);
+            float prepWait = totalPrep;
+            Color nightmarePrepColor = new Color(1f, 0.72f, 0.22f);
             int lastSec = -1;
             while (prepWait > 0f)
             {
-                if (GameManager.Instance.IsGameOver)
+                if (GameManager.Instance != null && GameManager.Instance.IsGameOver)
                 {
+                    GameManager.Instance.HideIntermissionBanner();
                     isIntermissionActive = false;
                     spawningNextWave = false;
                     yield break;
                 }
-                if (GameManager.Instance.IsGameplayActive)
+                if (GameManager.Instance == null || GameManager.Instance.IsGameplayActive)
                 {
                     if (Keyboard.current != null && Keyboard.current.fKey.wasPressedThisFrame)
                     {
@@ -262,16 +418,24 @@ public class WaveManager : MonoBehaviour
                         break;
                     }
                     prepWait -= Time.deltaTime;
-                    int s = Mathf.CeilToInt(prepWait);
+                    int s = Mathf.CeilToInt(Mathf.Max(0f, prepWait));
+                    GameManager.Instance?.ShowIntermissionBanner(
+                        $"PREPARACIÓN MODO PESADILLA — {s}s",
+                        "¡Última oportunidad en la Casa Base! Compra escudo, armas pesadas y suministros  |  [F] Listo",
+                        prepWait,
+                        totalPrep,
+                        nightmarePrepColor
+                    );
                     if (s != lastSec && s > 0)
                     {
                         lastSec = s;
-                        GameManager.Instance.ShowIntermissionHUD(totalWaves, totalWaves, s);
+                        GameManager.Instance?.ShowIntermissionHUD(totalWaves, totalWaves, s);
                         if (s <= 3) SoundManager.Instance?.PlayNightmareCountdownTick(s);
                     }
                 }
                 yield return null;
             }
+            GameManager.Instance?.HideIntermissionBanner();
             isIntermissionActive = false;
         }
 
@@ -323,6 +487,13 @@ public class WaveManager : MonoBehaviour
             nightmareReinforcementsPending = true;
         UpdateHUD();
 
+        if (aliveEnemies == 0 && !nightmareReinforcementsPending)
+        {
+            Debug.LogWarning("[WaveManager] No se pudo generar ninguna Criatura Pesadilla. Avanzando a extracción.");
+            HandleEnemyDied(null);
+            yield break;
+        }
+
         if (GameManager.Instance != null)
         {
             GameManager.Instance.ShowCombatCallout(
@@ -347,6 +518,11 @@ public class WaveManager : MonoBehaviour
             SpawnNightmareCreatureBatch(secondBatch, firstBatch);
             nightmareReinforcementsPending = false;
             UpdateHUD();
+            if (aliveEnemies == 0)
+            {
+                HandleEnemyDied(null);
+                yield break;
+            }
             SoundManager.Instance?.PlayNightmareSiren();
 
             if (GameManager.Instance != null)
@@ -366,7 +542,8 @@ public class WaveManager : MonoBehaviour
         if (spawnPoints.Count == 0) return;
 
         // Barajado aleatorio Fisher-Yates + filtro de distancia al jugador (>= 12m) para que NUNCA salgan en el mismo sitio
-        Transform playerTr = FindFirstObjectByType<PlayerController>()?.transform;
+        if (cachedPlayerTr == null) cachedPlayerTr = FindFirstObjectByType<PlayerController>()?.transform;
+        Transform playerTr = cachedPlayerTr;
         List<Vector3> shuffled = new List<Vector3>();
         foreach (Vector3 pt in spawnPoints)
         {
@@ -387,7 +564,8 @@ public class WaveManager : MonoBehaviour
         // Reabastecer cofres de botín cada 2 rondas para incentivar la exploración
         if (wave % 2 == 1 && wave > 1)
         {
-            foreach (LootChest ch in FindObjectsByType<LootChest>(FindObjectsSortMode.None))
+            if (cachedChests == null) cachedChests = FindObjectsByType<LootChest>(FindObjectsSortMode.None);
+            foreach (LootChest ch in cachedChests)
                 if (ch != null) ch.ResetChest();
         }
 
@@ -395,20 +573,25 @@ public class WaveManager : MonoBehaviour
 
         for (int i = 0; i < count; i++)
         {
-            Vector3 basePos = shuffled[i % shuffled.Count];
+            Vector3 rawPt = shuffled[i % shuffled.Count];
             // Ligera variación aleatoria dentro de la zona para evitar posiciones robóticas
             float randAngle = Random.Range(0f, Mathf.PI * 2f);
             float randDist = Random.Range(0.5f, 2.4f);
-            basePos += new Vector3(Mathf.Cos(randAngle) * randDist, 0f, Mathf.Sin(randAngle) * randDist);
+            Vector3 basePos = rawPt + new Vector3(Mathf.Cos(randAngle) * randDist, 0f, Mathf.Sin(randAngle) * randDist);
 
             GameObject prefab = ChooseSwatPrefabForWave(wave, i, count);
             if (prefab == null) continue;
 
-            Vector3 spawnPos = basePos;
+            Vector3 spawnPos = rawPt;
             if (NavMesh.SamplePosition(basePos, out NavMeshHit hit, 5f, NavMesh.AllAreas) &&
-                Mathf.Abs(hit.position.y - basePos.y) <= 1.8f)
+                Mathf.Abs(hit.position.y - basePos.y) <= 1.8f &&
+                !Physics.CheckCapsule(hit.position + Vector3.up * 0.45f, hit.position + Vector3.up * 1.65f, 0.35f, ~0, QueryTriggerInteraction.Ignore))
             {
                 spawnPos = hit.position;
+            }
+            else if (NavMesh.SamplePosition(rawPt, out NavMeshHit rawHit, 5f, NavMesh.AllAreas))
+            {
+                spawnPos = rawHit.position;
             }
 
             GameObject enemy = Instantiate(prefab, spawnPos, Quaternion.identity, squadContainer);
@@ -454,7 +637,8 @@ public class WaveManager : MonoBehaviour
         }
         if (validPrefabs.Count == 0) return;
 
-        Transform playerTr = FindFirstObjectByType<PlayerController>()?.transform;
+        if (cachedPlayerTr == null) cachedPlayerTr = FindFirstObjectByType<PlayerController>()?.transform;
+        Transform playerTr = cachedPlayerTr;
         List<Vector3> candidatePoints = new List<Vector3>();
         foreach (Vector3 pt in spawnPoints)
         {
@@ -467,16 +651,24 @@ public class WaveManager : MonoBehaviour
         for (int i = 0; i < batchCount; i++)
         {
             int idx = indexOffset + i;
-            Vector3 basePos = candidatePoints[(idx * 2) % candidatePoints.Count];
+            Vector3 rawPt = candidatePoints[(idx * 2) % candidatePoints.Count];
+            Vector3 basePos = rawPt;
             if (idx >= candidatePoints.Count)
             {
                 float angle = idx * 2.1f;
                 basePos += new Vector3(Mathf.Cos(angle) * 3.2f, 0f, Mathf.Sin(angle) * 3.2f);
             }
 
-            Vector3 spawnPos = basePos;
-            if (NavMesh.SamplePosition(basePos, out NavMeshHit hit, 7f, NavMesh.AllAreas))
+            Vector3 spawnPos = rawPt;
+            if (NavMesh.SamplePosition(basePos, out NavMeshHit hit, 7f, NavMesh.AllAreas) &&
+                !Physics.CheckCapsule(hit.position + Vector3.up * 0.45f, hit.position + Vector3.up * 1.65f, 0.35f, ~0, QueryTriggerInteraction.Ignore))
+            {
                 spawnPos = hit.position;
+            }
+            else if (NavMesh.SamplePosition(rawPt, out NavMeshHit rawHit, 7f, NavMesh.AllAreas))
+            {
+                spawnPos = rawHit.position;
+            }
 
             GameObject prefab = validPrefabs[idx % validPrefabs.Count];
             GameObject creature = Instantiate(prefab, spawnPos, Quaternion.identity, squadContainer);

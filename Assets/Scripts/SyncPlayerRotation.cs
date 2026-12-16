@@ -10,7 +10,7 @@ public class SyncPlayerRotation : MonoBehaviour
             cameraTransform = Camera.main.transform;
     }
 
-    void Update()
+    void LateUpdate()
     {
         if (GameManager.Instance != null && !GameManager.Instance.IsGameplayActive)
             return;

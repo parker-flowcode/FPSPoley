@@ -32,7 +32,20 @@ public class EnemyHealth : MonoBehaviour
     private Transform headBone;
     private MaterialPropertyBlock flashBlock;
     private Coroutine flashCoroutine;
+    private readonly System.Collections.Generic.List<Material> instancedFlashMaterials = new System.Collections.Generic.List<Material>();
     private static readonly int EmissionColorId = Shader.PropertyToID("_EmissionColor");
+    private static bool applicationQuitting = false;
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void ResetStaticQuittingFlag()
+    {
+        applicationQuitting = false;
+    }
+
+    void OnApplicationQuit()
+    {
+        applicationQuitting = true;
+    }
 
     void Start()
     {
@@ -175,7 +188,13 @@ public class EnemyHealth : MonoBehaviour
             if (!emissionEnabledForFlash)
             {
                 foreach (Material mat in r.materials)
-                    if (mat != null) mat.EnableKeyword("_EMISSION");
+                {
+                    if (mat != null)
+                    {
+                        mat.EnableKeyword("_EMISSION");
+                        instancedFlashMaterials.Add(mat);
+                    }
+                }
             }
             r.GetPropertyBlock(flashBlock);
             flashBlock.SetColor(EmissionColorId, col);
@@ -277,7 +296,7 @@ public class EnemyHealth : MonoBehaviour
         {
             // HorrorCreatureAI gestiona su animación Death + retroceso + hundimiento + Destroy
         }
-        else if (procAnim != null)
+        else if (procAnim != null && procAnim.CanAnimateDeath)
         {
             // Mantener EnemyProceduralAnimator activo para reproducir el desplome articulado multi-hueso + caída del arma
             procAnim.StartArticulatedDeath(byHeadshot);
@@ -317,5 +336,26 @@ public class EnemyHealth : MonoBehaviour
         yield return new WaitForSeconds(1.85f);
         BloodFXManager.EnsureInstance().SpawnDeathDissolvePuff(transform.position, isMonster: false);
         Destroy(gameObject);
+    }
+
+    public void SuppressDeathEvent()
+    {
+        isDead = true;
+    }
+
+    void OnDestroy()
+    {
+        for (int i = 0; i < instancedFlashMaterials.Count; i++)
+        {
+            if (instancedFlashMaterials[i] != null)
+                Destroy(instancedFlashMaterials[i]);
+        }
+        instancedFlashMaterials.Clear();
+
+        if (!isDead && !applicationQuitting && gameObject.scene.isLoaded)
+        {
+            isDead = true;
+            OnEnemyDied?.Invoke(this);
+        }
     }
 }

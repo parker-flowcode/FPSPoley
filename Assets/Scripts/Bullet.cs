@@ -15,6 +15,10 @@ public class Bullet : MonoBehaviour
 
     [HideInInspector] public Transform shooterRoot;
     [HideInInspector] public bool isSniperBullet = false;
+    [HideInInspector] public Vector3 spawnOrigin;
+    [HideInInspector] public bool hasSpawnOrigin = false;
+
+    private static MaterialPropertyBlock sharedPropBlock;
 
     [Header("Explosivo (Lanzacohetes)")]
     public bool isExplosive = false;
@@ -60,6 +64,28 @@ public class Bullet : MonoBehaviour
     private void CheckPointBlankOverlap()
     {
         if (hasImpacted) return;
+
+        // Comprobar primero si hay un muro o personaje entre la cámara/origen y la posición inicial de la bala
+        if (hasSpawnOrigin)
+        {
+            Vector3 seg = transform.position - spawnOrigin;
+            float segDist = seg.magnitude;
+            if (segDist > 0.01f)
+            {
+                RaycastHit[] segHits = Physics.RaycastAll(spawnOrigin, seg / segDist, segDist, ~0, QueryTriggerInteraction.Ignore);
+                System.Array.Sort(segHits, (a, b) => a.distance.CompareTo(b.distance));
+                foreach (RaycastHit h in segHits)
+                {
+                    if (h.collider == null || h.collider.transform.IsChildOf(transform)) continue;
+                    if (shooterRoot != null && h.collider.transform.IsChildOf(shooterRoot)) continue;
+                    if (h.collider.GetComponentInParent<Bullet>() != null || h.collider.GetComponentInParent<Grenade>() != null) continue;
+
+                    HandleImpact(h.collider, h.point, h.normal);
+                    return;
+                }
+            }
+        }
+
         Collider[] overlaps = Physics.OverlapSphere(transform.position, sweepRadius + 0.08f, ~0, QueryTriggerInteraction.Ignore);
         foreach (Collider col in overlaps)
         {
@@ -67,13 +93,8 @@ public class Bullet : MonoBehaviour
             if (shooterRoot != null && col.transform.IsChildOf(shooterRoot)) continue;
             if (col.GetComponentInParent<Bullet>() != null) continue;
 
-            // Solo resolver en Overlap inicial si ya nace dentro de un enemigo/jugador (disparo a quemarropa)
-            if ((targetTag == "Enemy" && col.GetComponentInParent<EnemyHealth>() != null) ||
-                (targetTag == "Player" && col.GetComponentInParent<PlayerHealth>() != null))
-            {
-                HandleImpact(col, transform.position, -transform.forward);
-                return;
-            }
+            HandleImpact(col, transform.position, -transform.forward);
+            return;
         }
     }
 
@@ -137,12 +158,12 @@ public class Bullet : MonoBehaviour
             Renderer rend = GetComponentInChildren<Renderer>();
             if (rend != null)
             {
-                rend.material.color = chosenColor;
-                if (rend.material.HasProperty("_EmissionColor"))
-                {
-                    rend.material.EnableKeyword("_EMISSION");
-                    rend.material.SetColor("_EmissionColor", chosenColor * 2f);
-                }
+                if (sharedPropBlock == null) sharedPropBlock = new MaterialPropertyBlock();
+                rend.GetPropertyBlock(sharedPropBlock);
+                sharedPropBlock.SetColor("_BaseColor", chosenColor);
+                sharedPropBlock.SetColor("_Color", chosenColor);
+                sharedPropBlock.SetColor("_EmissionColor", chosenColor * 2f);
+                rend.SetPropertyBlock(sharedPropBlock);
             }
         }
 
@@ -185,16 +206,36 @@ public class Bullet : MonoBehaviour
         {
             Collider[] blastHits = Physics.OverlapSphere(hitPoint, explosionRadius, ~0, QueryTriggerInteraction.Ignore);
             var damaged = new System.Collections.Generic.HashSet<EnemyHealth>();
+            var damagedPlayers = new System.Collections.Generic.HashSet<PlayerHealth>();
+            Vector3 blastOrigin = hitPoint + hitNormal * 0.12f;
+
             foreach (Collider col in blastHits)
             {
                 EnemyHealth enemy = col.GetComponentInParent<EnemyHealth>();
                 if (enemy != null && damaged.Add(enemy))
                 {
-                    float dist = Vector3.Distance(hitPoint, enemy.transform.position + Vector3.up);
-                    float falloff = Mathf.Lerp(1f, 0.35f, Mathf.Clamp01(dist / explosionRadius));
-                    enemy.RecibirDaño(damage * falloff, false, false);
-                    BloodFXManager.EnsureInstance().SpawnBloodBurst(enemy.transform.position + Vector3.up, Vector3.up, 16, heavy: true);
-                    hitCharacter = true;
+                    Vector3 targetChest = enemy.transform.position + Vector3.up * 1.0f;
+                    if (!IsBlastOccluded(blastOrigin, targetChest, enemy.transform))
+                    {
+                        float dist = Vector3.Distance(hitPoint, targetChest);
+                        float falloff = Mathf.Lerp(1f, 0.35f, Mathf.Clamp01(dist / explosionRadius));
+                        enemy.RecibirDaño(damage * falloff, false, false);
+                        BloodFXManager.EnsureInstance().SpawnBloodBurst(targetChest, Vector3.up, 16, heavy: true);
+                    }
+                }
+
+                PlayerHealth player = col.GetComponentInParent<PlayerHealth>();
+                if (player != null && damagedPlayers.Add(player))
+                {
+                    Vector3 playerChest = player.transform.position + Vector3.up * 1.0f;
+                    if (!IsBlastOccluded(blastOrigin, playerChest, player.transform))
+                    {
+                        float dist = Vector3.Distance(hitPoint, playerChest);
+                        float falloff = Mathf.Lerp(1f, 0.35f, Mathf.Clamp01(dist / explosionRadius));
+                        float selfDmg = damage * falloff * 0.30f;
+                        if (selfDmg >= 1f)
+                            player.RecibirDaño(selfDmg, bleedChance: 0.25f, damageSourcePos: hitPoint);
+                    }
                 }
             }
             BloodFXManager.EnsureInstance().SpawnExplosionFX(hitPoint, explosionRadius);
@@ -233,6 +274,24 @@ public class Bullet : MonoBehaviour
 
         SpawnImpactFeedback(hitPoint, hitNormal, hitCharacter);
         Destroy(gameObject);
+    }
+
+    private bool IsBlastOccluded(Vector3 origin, Vector3 targetPos, Transform targetRoot)
+    {
+        Vector3 dir = targetPos - origin;
+        float dist = dir.magnitude;
+        if (dist <= 0.15f) return false;
+
+        RaycastHit[] hits = Physics.RaycastAll(origin, dir / dist, dist, ~0, QueryTriggerInteraction.Ignore);
+        foreach (RaycastHit h in hits)
+        {
+            if (h.collider == null) continue;
+            if (h.collider.transform.IsChildOf(transform)) continue;
+            if (targetRoot != null && h.collider.transform.IsChildOf(targetRoot)) continue;
+            if (h.collider.GetComponentInParent<Bullet>() != null || h.collider.GetComponentInParent<Grenade>() != null) continue;
+            return true;
+        }
+        return false;
     }
 
     private void SpawnImpactFeedback(Vector3 hitPoint, Vector3 hitNormal, bool hitCharacter)

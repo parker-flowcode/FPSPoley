@@ -143,6 +143,13 @@ public class PlayerShooting : MonoBehaviour
             StopCoroutine(reloadCoroutine);
             reloadCoroutine = null;
         }
+        if (muzzleLightCoroutine != null)
+        {
+            StopCoroutine(muzzleLightCoroutine);
+            muzzleLightCoroutine = null;
+        }
+        if (muzzleLight != null)
+            muzzleLight.enabled = false;
         isReloading = false;
         reloadPosWeight = 0f;
 
@@ -222,6 +229,13 @@ public class PlayerShooting : MonoBehaviour
             StopCoroutine(reloadCoroutine);
             reloadCoroutine = null;
         }
+        if (muzzleLightCoroutine != null)
+        {
+            StopCoroutine(muzzleLightCoroutine);
+            muzzleLightCoroutine = null;
+        }
+        if (muzzleLight != null)
+            muzzleLight.enabled = false;
         isReloading = false;
         reloadPosWeight = 0f;
         fireBufferTimer = 0f;
@@ -287,13 +301,21 @@ public class PlayerShooting : MonoBehaviour
 
         if (playerKnife != null && playerKnife.IsBlockingFirearm)
         {
-            if (isZooming) SetZoomState(false, immediateFov: false);
+            if (isZooming) SetZoomState(false, immediateFov: true);
             return;
         }
 
         if (playerHealth != null && (playerHealth.IsDead || playerHealth.IsBandaging))
         {
+            if (isZooming) SetZoomState(false, immediateFov: true);
+            return;
+        }
+
+        if (playerGrenade != null && playerGrenade.IsThrowing)
+        {
             if (isZooming) SetZoomState(false, immediateFov: false);
+            UpdateZoomFov();
+            UpdateAimSensitivity();
             return;
         }
 
@@ -603,8 +625,17 @@ public class PlayerShooting : MonoBehaviour
         Ray ray = Camera.main.ViewportPointToRay(new Vector3(0.5f, 0.5f, 0));
         Debug.DrawRay(ray.origin, ray.direction * range, Color.yellow, 0.25f);
 
-        if (Physics.Raycast(ray, out RaycastHit hit, range, ~0, QueryTriggerInteraction.Ignore))
+        RaycastHit[] hits = Physics.RaycastAll(ray, range, ~0, QueryTriggerInteraction.Ignore);
+        if (hits.Length == 0) return;
+        System.Array.Sort(hits, (a, b) => a.distance.CompareTo(b.distance));
+
+        foreach (RaycastHit hit in hits)
         {
+            if (hit.collider == null || hit.transform.IsChildOf(transform.root))
+                continue;
+            if (hit.collider.GetComponentInParent<Bullet>() != null || hit.collider.GetComponentInParent<Grenade>() != null)
+                continue;
+
             if (impactEffectPrefab != null)
             {
                 GameObject impact = Instantiate(
@@ -621,6 +652,7 @@ public class PlayerShooting : MonoBehaviour
                 bool isHead = enemigo.IsHeadHit(hit.point);
                 enemigo.RecibirDaño(damage, isHead, isSniperWeapon);
             }
+            return;
         }
     }
 
@@ -636,10 +668,14 @@ public class PlayerShooting : MonoBehaviour
         Vector3 playerVel = playerController != null ? playerController.velocity : Vector3.zero;
         Vector3 spawnPos = firePoint.position + playerVel * Time.deltaTime;
         Vector3 shootDir = firePoint.forward;
+        Vector3 camOrigin = spawnPos;
+        bool hasCamOrigin = false;
 
         if (Camera.main != null)
         {
             Transform camTr = Camera.main.transform;
+            camOrigin = camTr.position;
+            hasCamOrigin = true;
             Ray aimRay = Camera.main.ViewportPointToRay(new Vector3(0.5f, 0.5f, 0));
             Vector3 targetPoint = aimRay.GetPoint(range);
             float nearestDist = range;
@@ -659,12 +695,15 @@ public class PlayerShooting : MonoBehaviour
                 break;
             }
 
-            // Si el cañón está metido en una pared/enemigo muy cerca, lanzar desde delante de la cámara para no tragarse la bala
-            if (nearestDist < 1.5f || Physics.Linecast(camTr.position, spawnPos, out RaycastHit blockHit, ~0, QueryTriggerInteraction.Ignore)
+            // Si el cañón está metido en una pared/enemigo muy cerca, limitar avance para no atravesar muros
+            bool barrelBlocked = Physics.Linecast(camTr.position, spawnPos, out RaycastHit blockHit, ~0, QueryTriggerInteraction.Ignore)
                 && !blockHit.transform.IsChildOf(transform.root)
-                && blockHit.collider.GetComponentInParent<Bullet>() == null)
+                && blockHit.collider.GetComponentInParent<Bullet>() == null;
+
+            if (nearestDist < 1.5f || barrelBlocked)
             {
-                spawnPos = camTr.position + aimRay.direction * 0.45f;
+                float safeAdvance = Mathf.Min(0.45f, Mathf.Max(0.05f, nearestDist - 0.15f));
+                spawnPos = camTr.position + aimRay.direction * safeAdvance;
                 shootDir = aimRay.direction;
             }
             else
@@ -690,7 +729,8 @@ public class PlayerShooting : MonoBehaviour
             }
 
             Quaternion shootRot = Quaternion.LookRotation(pelletDir);
-            GameObject currentBullet = Instantiate(bulletPrefab, spawnPos + pelletDir * 0.1f, shootRot);
+            float forwardJitter = hasCamOrigin ? 0.02f : 0.1f;
+            GameObject currentBullet = Instantiate(bulletPrefab, spawnPos + pelletDir * forwardJitter, shootRot);
 
             Collider bulletCol = currentBullet.GetComponent<Collider>();
             spawnedBulletCols[i] = bulletCol;
@@ -717,6 +757,11 @@ public class PlayerShooting : MonoBehaviour
                 bulletScript.targetTag = "Enemy";
                 bulletScript.shooterRoot = transform.root;
                 bulletScript.isSniperBullet = isSniperWeapon;
+                if (hasCamOrigin)
+                {
+                    bulletScript.spawnOrigin = camOrigin;
+                    bulletScript.hasSpawnOrigin = true;
+                }
             }
 
             Rigidbody rb = currentBullet.GetComponent<Rigidbody>();
@@ -840,6 +885,13 @@ public class PlayerShooting : MonoBehaviour
             StopCoroutine(reloadCoroutine);
             reloadCoroutine = null;
         }
+        if (muzzleLightCoroutine != null)
+        {
+            StopCoroutine(muzzleLightCoroutine);
+            muzzleLightCoroutine = null;
+        }
+        if (muzzleLight != null)
+            muzzleLight.enabled = false;
         isReloading = false;
         reloadPosWeight = 0f;
 

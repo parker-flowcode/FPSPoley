@@ -157,8 +157,8 @@ public class TutorialManager : MonoBehaviour
             title = "ARMAS, CUCHILLO Y GRANADAS",
             body =
                 "Tu pistola inicial <b>M1911</b> es limitada: deposita monedas y compra armas más potentes en la Armería.\n\n" +
-                "- Cambia con <color=#FFD166><b>[1-5]</b></color> o <b>Rueda</b>, recarga con <color=#FFD166><b>[R]</b></color> y apunta con <color=#FFD166><b>Clic Derecho</b></color>.\n" +
-                "- Usa el <b>Cuchillo Táctico</b> con <color=#FFD166><b>[V]</b></color> (corte rápido) o <color=#FFD166><b>[6]</b></color> (equipar), y lanza <b>granadas RGD-5</b> con <color=#FFD166><b>[G]</b></color>.",
+                "- Cambia con <color=#FFD166><b>[1-8]</b></color> o <b>Rueda</b>, recarga con <color=#FFD166><b>[R]</b></color> y apunta con <color=#FFD166><b>Clic Derecho</b></color>.\n" +
+                "- Usa el <b>Cuchillo Táctico</b> con <color=#FFD166><b>[V]</b></color> (corte rápido) o <color=#FFD166><b>[9]</b></color> (equipar), y lanza <b>granadas RGD-5</b> con <color=#FFD166><b>[G]</b></color>.",
             getTargets = () =>
             {
                 GameManager gm = GameManager.Instance;

@@ -244,8 +244,26 @@ public class SoundManager : MonoBehaviour
     private void Play3D(AudioClip clip, Vector3 position, float volume = 0.85f, float pitchMin = 0.94f, float pitchMax = 1.06f, float maxDist = 72f)
     {
         if (clip == null || spatialPool == null || spatialPool.Length == 0) return;
-        AudioSource src = spatialPool[spatialPoolCursor];
-        spatialPoolCursor = (spatialPoolCursor + 1) % spatialPool.Length;
+
+        AudioSource src = null;
+        for (int i = 0; i < spatialPool.Length; i++)
+        {
+            int idx = (spatialPoolCursor + i) % spatialPool.Length;
+            AudioSource candidate = spatialPool[idx];
+            if (candidate != null && !candidate.isPlaying)
+            {
+                src = candidate;
+                spatialPoolCursor = (idx + 1) % spatialPool.Length;
+                break;
+            }
+        }
+
+        if (src == null)
+        {
+            src = spatialPool[spatialPoolCursor];
+            spatialPoolCursor = (spatialPoolCursor + 1) % spatialPool.Length;
+        }
+        if (src == null) return;
 
         src.transform.position = position;
         src.maxDistance = maxDist;
@@ -460,7 +478,7 @@ public class SoundManager : MonoBehaviour
         valleyWindLoop = BuildValleyWindLoop(4.0f);
         c4PlantClip = BuildC4Plant();
         c4BeepClip = BuildC4Beep();
-        objectiveCompleteClip = BuildExtractionBeacon();
+        objectiveCompleteClip = extractionReadyClip;
         helicopterRotorLoop = BuildHelicopterRotorLoop(1.6f);
 
         fleshImpactClip = BuildFleshImpact();

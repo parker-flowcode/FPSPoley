@@ -21,6 +21,14 @@ public class PowerUpPickup : MonoBehaviour
     private Vector3 startPos;
     private float elapsed = 0f;
     private Transform playerTr;
+    private static readonly System.Collections.Generic.Dictionary<PowerUpType, Material> CachedOrbMaterials
+        = new System.Collections.Generic.Dictionary<PowerUpType, Material>();
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void ResetOrbMaterialsCache()
+    {
+        CachedOrbMaterials.Clear();
+    }
 
     public static void SpawnRandomDrop(Vector3 worldPos)
     {
@@ -35,18 +43,23 @@ public class PowerUpPickup : MonoBehaviour
         if (c != null) Destroy(c);
 
         Color col = GetColorForType(chosen);
-        Shader urp = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Sprites/Default");
-        if (urp != null)
+        if (!CachedOrbMaterials.TryGetValue(chosen, out Material mat) || mat == null)
         {
-            Material mat = new Material(urp);
-            if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", col);
-            if (mat.HasProperty("_EmissionColor"))
+            Shader urp = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Sprites/Default");
+            if (urp != null)
             {
-                mat.EnableKeyword("_EMISSION");
-                mat.SetColor("_EmissionColor", col * 2.4f);
+                mat = new Material(urp);
+                if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", col);
+                if (mat.HasProperty("_EmissionColor"))
+                {
+                    mat.EnableKeyword("_EMISSION");
+                    mat.SetColor("_EmissionColor", col * 2.4f);
+                }
+                CachedOrbMaterials[chosen] = mat;
             }
-            orb.GetComponent<Renderer>().sharedMaterial = mat;
         }
+        if (mat != null)
+            orb.GetComponent<Renderer>().sharedMaterial = mat;
 
         GameObject lightObj = new GameObject("OrbLight");
         lightObj.transform.SetParent(orb.transform, false);
@@ -94,15 +107,15 @@ public class PowerUpPickup : MonoBehaviour
 
         if (playerTr != null && Vector3.Distance(playerTr.position, transform.position) <= pickupRadius)
         {
-            ApplyEffect();
-            Destroy(gameObject);
+            if (ApplyEffect())
+                Destroy(gameObject);
         }
     }
 
-    private void ApplyEffect()
+    private bool ApplyEffect()
     {
         PlayerUpgrades upg = PlayerUpgrades.Instance;
-        if (upg == null) return;
+        if (upg == null) return false;
 
         switch (powerUpType)
         {
@@ -121,5 +134,6 @@ public class PowerUpPickup : MonoBehaviour
                 GameManager.Instance?.ShowCombatCallout("¡ESCUDO +35!", $"ESCUDO ACTUAL: {upg.currentShield:0}/{upg.maxShield:0}", new Color(0.25f, 0.75f, 1f), 2f);
                 break;
         }
+        return true;
     }
 }
