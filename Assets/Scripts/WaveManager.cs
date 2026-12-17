@@ -477,8 +477,10 @@ public class WaveManager : MonoBehaviour
         }
 
         currentWave = totalWaves;
-        int totalNightmare = Mathf.Max(4, nightmareCreatureCount);
-        int firstBatch = Mathf.CeilToInt(totalNightmare * 0.62f);
+        int totalNightmare = GameManager.Instance != null
+            ? GameManager.Instance.NightmareWaveCreatureCount
+            : Mathf.Max(12, nightmareCreatureCount);
+        int firstBatch = Mathf.CeilToInt(totalNightmare * 0.58f);
         int secondBatch = totalNightmare - firstBatch;
 
         SpawnNightmareCreatureBatch(firstBatch, 0);
@@ -498,11 +500,11 @@ public class WaveManager : MonoBehaviour
         {
             GameManager.Instance.ShowCombatCallout(
                 "¡MODO PESADILLA!",
-                $"CRIATURAS EMERGEN DEL SUELO  |  SOBREVIVE A LAS {totalNightmare} BESTIAS",
+                $"ARAÑAS GIGANTES Y HORDAS ZOMBIE  |  SOBREVIVE A LAS {totalNightmare} BESTIAS",
                 crimson,
                 3.2f
             );
-            GameManager.Instance.ShowMessage($"¡RONDA FINAL PESADILLA! ({aliveEnemies} Criaturas emergiendo del suelo)", 3.5f);
+            GameManager.Instance.ShowMessage($"¡RONDA FINAL PESADILLA! ({aliveEnemies} Bestias emergiendo del suelo)", 3.5f);
         }
 
         // Segunda erupción subterránea para acorralar al jugador durante la Ronda Pesadilla
@@ -623,8 +625,34 @@ public class WaveManager : MonoBehaviour
     {
         if (spawnPoints.Count == 0 || batchCount <= 0) return;
 
+        // Cargar automáticamente el roster definitivo del Modo Pesadilla (Araña Gigante + Zombies Hospital/Ciudad)
+        GameObject spiderPrefab = null;
+        GameObject zombieHospitalPrefab = null;
+        GameObject zombieCityPrefab = null;
+        GameObject[] resourcePrefabs = Resources.LoadAll<GameObject>("NightmareEnemies");
+        if (resourcePrefabs != null)
+        {
+            foreach (GameObject rp in resourcePrefabs)
+            {
+                if (rp == null) continue;
+                string lower = rp.name.ToLowerInvariant();
+                if (lower.Contains("spider")) spiderPrefab = rp;
+                else if (lower.Contains("hospital")) zombieHospitalPrefab = rp;
+                else if (lower.Contains("city")) zombieCityPrefab = rp;
+            }
+        }
+
         List<GameObject> validPrefabs = new List<GameObject>();
-        if (horrorCreaturePrefabs != null)
+        if (spiderPrefab != null || zombieHospitalPrefab != null || zombieCityPrefab != null)
+        {
+            // Patrón equilibrado: Araña Gigante cada 4 enemigos + mezcla constante de Zombie Hospital y Zombie Ciudad
+            if (zombieHospitalPrefab != null) validPrefabs.Add(zombieHospitalPrefab);
+            if (zombieCityPrefab != null) validPrefabs.Add(zombieCityPrefab);
+            if (zombieHospitalPrefab != null) validPrefabs.Add(zombieHospitalPrefab);
+            if (spiderPrefab != null) validPrefabs.Add(spiderPrefab);
+            if (zombieCityPrefab != null) validPrefabs.Add(zombieCityPrefab);
+        }
+        else if (horrorCreaturePrefabs != null)
         {
             foreach (GameObject p in horrorCreaturePrefabs)
                 if (p != null) validPrefabs.Add(p);
@@ -642,26 +670,36 @@ public class WaveManager : MonoBehaviour
         List<Vector3> candidatePoints = new List<Vector3>();
         foreach (Vector3 pt in spawnPoints)
         {
-            if (playerTr == null || Vector3.Distance(pt, playerTr.position) >= 10f)
+            if (playerTr == null || Vector3.Distance(pt, playerTr.position) >= 11f)
                 candidatePoints.Add(pt);
         }
         if (candidatePoints.Count == 0)
             candidatePoints.AddRange(spawnPoints);
 
+        // Barajar puntos de aparición para que no salgan amontonados
+        for (int k = candidatePoints.Count - 1; k > 0; k--)
+        {
+            int swapIdx = Random.Range(0, k + 1);
+            Vector3 tmp = candidatePoints[k];
+            candidatePoints[k] = candidatePoints[swapIdx];
+            candidatePoints[swapIdx] = tmp;
+        }
+
         for (int i = 0; i < batchCount; i++)
         {
             int idx = indexOffset + i;
-            Vector3 rawPt = candidatePoints[(idx * 2) % candidatePoints.Count];
-            Vector3 basePos = rawPt;
-            if (idx >= candidatePoints.Count)
-            {
-                float angle = idx * 2.1f;
-                basePos += new Vector3(Mathf.Cos(angle) * 3.2f, 0f, Mathf.Sin(angle) * 3.2f);
-            }
+            GameObject prefab = validPrefabs[idx % validPrefabs.Count];
+            bool isSpider = prefab == spiderPrefab;
+            float checkRadius = isSpider ? 1.05f : 0.48f;
+
+            Vector3 rawPt = candidatePoints[idx % candidatePoints.Count];
+            float angle = idx * 2.39996f;
+            float jitterDist = (idx >= candidatePoints.Count) ? Random.Range(2.2f, 4.4f) : Random.Range(0.4f, 1.8f);
+            Vector3 basePos = rawPt + new Vector3(Mathf.Cos(angle) * jitterDist, 0f, Mathf.Sin(angle) * jitterDist);
 
             Vector3 spawnPos = rawPt;
             if (NavMesh.SamplePosition(basePos, out NavMeshHit hit, 7f, NavMesh.AllAreas) &&
-                !Physics.CheckCapsule(hit.position + Vector3.up * 0.45f, hit.position + Vector3.up * 1.65f, 0.35f, ~0, QueryTriggerInteraction.Ignore))
+                !Physics.CheckCapsule(hit.position + Vector3.up * 0.55f, hit.position + Vector3.up * 2.0f, checkRadius, ~0, QueryTriggerInteraction.Ignore))
             {
                 spawnPos = hit.position;
             }
@@ -670,9 +708,17 @@ public class WaveManager : MonoBehaviour
                 spawnPos = rawHit.position;
             }
 
-            GameObject prefab = validPrefabs[idx % validPrefabs.Count];
-            GameObject creature = Instantiate(prefab, spawnPos, Quaternion.identity, squadContainer);
-            creature.name = $"CriaturaPesadilla_{idx + 1}";
+            Quaternion spawnRot = Quaternion.identity;
+            if (playerTr != null)
+            {
+                Vector3 toPlayer = playerTr.position - spawnPos;
+                toPlayer.y = 0f;
+                if (toPlayer.sqrMagnitude > 0.01f)
+                    spawnRot = Quaternion.LookRotation(toPlayer.normalized);
+            }
+
+            GameObject creature = Instantiate(prefab, spawnPos, spawnRot, squadContainer);
+            creature.name = isSpider ? $"AranaPesadilla_{idx + 1}" : $"ZombiePesadilla_{idx + 1}";
             aliveEnemies++;
         }
     }

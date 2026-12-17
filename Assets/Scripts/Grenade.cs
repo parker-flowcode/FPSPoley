@@ -117,6 +117,8 @@ public class Grenade : MonoBehaviour
             }
         }
 
+        BloodFXManager.EnsureInstance().SpawnExplosionFX(center, explosionRadius * 0.85f);
+
         if (explosionEffectPrefab != null)
         {
             GameObject fx = Instantiate(explosionEffectPrefab, center, Quaternion.identity);
@@ -149,7 +151,9 @@ public class Grenade : MonoBehaviour
             if (h.collider == null) continue;
             if (h.collider.transform.IsChildOf(transform)) continue;
             if (targetRoot != null && h.collider.transform.IsChildOf(targetRoot)) continue;
-            if (h.collider.GetComponentInParent<Bullet>() != null || h.collider.GetComponentInParent<Grenade>() != null) continue;
+            if (h.collider.GetComponentInParent<Bullet>() != null ||
+                h.collider.GetComponentInParent<Grenade>() != null ||
+                h.collider.GetComponentInParent<EnemyHealth>() != null) continue;
             return true;
         }
         return false;

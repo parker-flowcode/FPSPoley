@@ -409,7 +409,7 @@ public class TacticalHUDAddon : MonoBehaviour
         // Indicador vertical si está en planta superior o inferior
         float dy = delta.y;
         radarDotArrows[idx].color = col;
-        radarDotArrows[idx].text = dy > 2.4f ? "▲" : (dy < -2.4f ? "▼" : "");
+        radarDotArrows[idx].text = dy > 2.4f ? "^" : (dy < -2.4f ? "v" : "");
     }
 
     private static Sprite CreateCircleSprite(int size, Color fill, Color border, out Texture2D tex)

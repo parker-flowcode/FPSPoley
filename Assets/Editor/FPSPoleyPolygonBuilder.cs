@@ -695,16 +695,7 @@ public static class FPSPoleyPolygonBuilder
                 : (item.rarity == LootChest.ChestRarity.Raro ? new Color(0.22f, 0.72f, 1f) : new Color(0.24f, 0.90f, 0.48f));
             Light l = AddTacticalLight(holder.transform, "RarityLight", item.pos + Vector3.up * 1.15f, colR, 2.8f, 6.5f);
 
-            // Haz de luz vertical limpio 100% URP Transparente
-            Renderer beamRend = CreateGlowingBeaconCylinder(
-                holder.transform,
-                "RarityBeacon",
-                new Vector3(0f, 1.55f, 0f),
-                new Vector3(0.36f, 1.55f, 0.36f),
-                $"Assets/Prefabs/Pickups/Mat_Beacon_{item.rarity}.mat",
-                new Color(colR.r, colR.g, colR.b, 0.20f)
-            );
-
+            // Sin haces verticales de colores en los cofres para mantener el mapa limpio
             LootChest lc = holder.AddComponent<LootChest>();
             lc.rarity = item.rarity;
             lc.chestAnimator = anim;
@@ -712,7 +703,7 @@ public static class FPSPoleyPolygonBuilder
             lc.openedLidObj = openedObj;
             lc.goldPileObj = goldObj;
             lc.rarityLight = l;
-            lc.beaconBeamRenderer = beamRend;
+            lc.beaconBeamRenderer = null;
             lc.openFxPrefab = null;
         }
         return list.Length;
@@ -914,36 +905,7 @@ public static class FPSPoleyPolygonBuilder
 
     private static GameObject CreateOrUpdateRocketPrefab(string targetPath)
     {
-        GameObject baseBullet = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/Bullet_Sniper.prefab");
-        if (baseBullet == null)
-            baseBullet = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/Bullet.prefab");
-
-        GameObject root = baseBullet != null
-            ? (GameObject)PrefabUtility.InstantiatePrefab(baseBullet)
-            : GameObject.CreatePrimitive(PrimitiveType.Sphere);
-
-        if (PrefabUtility.IsPartOfPrefabInstance(root))
-            PrefabUtility.UnpackPrefabInstance(root, PrefabUnpackMode.Completely, InteractionMode.AutomatedAction);
-
-        root.name = "Bullet_Rocket";
-        root.transform.position = Vector3.zero;
-        root.transform.rotation = Quaternion.identity;
-        root.transform.localScale = Vector3.one;
-
-        Bullet b = root.GetComponent<Bullet>();
-        if (b == null) b = root.AddComponent<Bullet>();
-        b.vidaUtil = 4.5f;
-        b.damage = 145f;
-        b.targetTag = "Enemy";
-        b.sweepRadius = 0.22f;
-        b.isExplosive = true;
-        b.explosionRadius = 7.5f;
-        b.explosionFxPrefab = null; // Usa BloodFXManager.SpawnExplosionFX 100% URP vibrante!
-        b.playerBulletColor = new Color(1f, 0.45f, 0.1f);
-
-        GameObject saved = PrefabUtility.SaveAsPrefabAsset(root, targetPath);
-        Object.DestroyImmediate(root);
-        return saved;
+        return NightmareRosterAutoSetup.BuildPolygonRocketPrefab(targetPath);
     }
 
     private static void SetupExpandedPlayerArsenalAndUpgrades(GameObject rocketPrefab)
@@ -1035,6 +997,10 @@ public static class FPSPoleyPolygonBuilder
 
     private static List<GameObject> CreatePolygonNightmarePrefabs()
     {
+        List<GameObject> customNightmare = NightmareRosterAutoSetup.BuildAllNightmarePrefabs(showDialog: false);
+        if (customNightmare != null && customNightmare.Count > 0)
+            return customNightmare;
+
         if (!AssetDatabase.IsValidFolder("Assets/Prefabs/Enemies")) AssetDatabase.CreateFolder("Assets/Prefabs", "Enemies");
         List<GameObject> list = new List<GameObject>();
         GameObject c = CreatePolygonMonster("Assets/Prefabs/Enemies/Enemy_Polygon_Charred.prefab", "Calcinado POLYGON", SyntyChars + "SM_Gen_Chr_Charred_01.prefab", 1.18f, 240f, 6, 6.0f, 26f, new Color(1f, 0.25f, 0.1f));
@@ -1244,8 +1210,21 @@ public static class FPSPoleyPolygonBuilder
         if (addCollider)
         {
             foreach (MeshFilter mf in obj.GetComponentsInChildren<MeshFilter>(true))
-                if (mf.sharedMesh != null && mf.GetComponent<Collider>() == null)
+            {
+                if (mf.sharedMesh == null) continue;
+                MeshCollider existingMc = mf.GetComponent<MeshCollider>();
+                if (existingMc != null)
+                {
+                    if (existingMc.sharedMesh == null)
+                        existingMc.sharedMesh = mf.sharedMesh;
+                    existingMc.enabled = true;
+                    existingMc.isTrigger = false;
+                }
+                else if (mf.GetComponent<Collider>() == null)
+                {
                     mf.gameObject.AddComponent<MeshCollider>().sharedMesh = mf.sharedMesh;
+                }
+            }
         }
         return obj;
     }

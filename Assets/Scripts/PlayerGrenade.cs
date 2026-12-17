@@ -13,8 +13,8 @@ public class PlayerGrenade : MonoBehaviour
     public GameObject handGrenadeVisualPrefab;
     public int startingGrenades = 3;
     public int maxGrenades = 5;
-    public float throwForce = 28f;
-    public float upwardBoost = 5.8f;
+    public float throwForce = 16.5f;
+    public float upwardBoost = 3.8f;
     public float throwCooldown = 0.85f;
 
     [Header("Animación en Primera Persona")]
@@ -42,9 +42,9 @@ public class PlayerGrenade : MonoBehaviour
 
     void Start()
     {
-        // Garantizar buen alcance de lanzamiento incluso en escenas previas serializadas
-        if (throwForce < 26f) throwForce = 28f;
-        if (upwardBoost < 5.2f) upwardBoost = 5.8f;
+        // Ajustar fuerza de lanzamiento controlada incluso si la escena anterior tenía valores muy altos serializados
+        if (throwForce > 20f || throwForce < 8f) throwForce = 16.5f;
+        if (upwardBoost > 4.6f || upwardBoost < 1.5f) upwardBoost = 3.8f;
 
         currentGrenades = Mathf.Clamp(startingGrenades, 0, maxGrenades);
         playerController = GetComponent<CharacterController>();
@@ -273,7 +273,7 @@ public class PlayerGrenade : MonoBehaviour
         Rigidbody rb = grenadeObj.GetComponent<Rigidbody>();
         if (rb != null)
         {
-            rb.linearVelocity = cam.forward * throwForce + Vector3.up * upwardBoost + playerVel * 0.55f;
+            rb.linearVelocity = cam.forward * throwForce + Vector3.up * upwardBoost + playerVel * 0.35f;
             rb.angularVelocity = cam.right * 9f + cam.up * 3.5f;
         }
 

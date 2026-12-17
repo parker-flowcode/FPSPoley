@@ -108,7 +108,7 @@ MeshCollider:
   serializedVersion: 5
   m_Convex: 0
   m_CookingOptions: 30
-  m_Mesh: {fileID: 3562073674547505438, guid: b10acaa238debc243b62eeb81816729a, type: 3}
+  m_Mesh: {fileID: 3562073674547505438, guid: f1066075552e2304eb5ce11d12056655, type: 3}
 --- !u!1 &6790795794481209143
 GameObject:
   m_ObjectHideFlags: 0
@@ -217,7 +217,7 @@ MeshCollider:
   serializedVersion: 5
   m_Convex: 0
   m_CookingOptions: 30
-  m_Mesh: {fileID: 6423858710480308729, guid: b10acaa238debc243b62eeb81816729a, type: 3}
+  m_Mesh: {fileID: 6423858710480308729, guid: f1066075552e2304eb5ce11d12056655, type: 3}
 --- !u!1 &7835954134628060387
 GameObject:
   m_ObjectHideFlags: 0

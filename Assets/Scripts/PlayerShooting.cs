@@ -434,6 +434,7 @@ public class PlayerShooting : MonoBehaviour
         float powerMult = 1f;
         string lower = (weaponName ?? "").ToLowerInvariant();
         if (lower.Contains("m107")) powerMult = 2.1f;
+        else if (lower.Contains("lanzacohetes") || lower.Contains("launcher") || lower.Contains("rpg")) powerMult = 2.4f;
         else if (lower.Contains("bennelli") || lower.Contains("m4")) powerMult = 1.85f;
         else if (lower.Contains("ak")) powerMult = 1.25f;
         else if (lower.Contains("uzi")) powerMult = 0.72f;
@@ -753,6 +754,12 @@ public class PlayerShooting : MonoBehaviour
             }
 
             Bullet bulletScript = currentBullet.GetComponent<Bullet>();
+            bool isRocket = bulletScript != null && bulletScript.isExplosive;
+            if (isRocket && !Physics.Linecast(camOrigin, spawnPos + pelletDir * 0.35f, ~0, QueryTriggerInteraction.Ignore))
+            {
+                currentBullet.transform.position = spawnPos + pelletDir * 0.35f;
+            }
+
             if (bulletScript != null)
             {
                 bulletScript.damage = damage;
@@ -770,7 +777,16 @@ public class PlayerShooting : MonoBehaviour
             if (rb != null)
             {
                 rb.interpolation = RigidbodyInterpolation.Interpolate;
-                rb.linearVelocity = pelletDir * bulletSpeed + playerVel;
+                if (isRocket)
+                {
+                    rb.useGravity = false;
+                    float launchSpeed = Mathf.Clamp(bulletSpeed, 26f, 34f);
+                    rb.linearVelocity = pelletDir * launchSpeed + playerVel * 0.35f;
+                }
+                else
+                {
+                    rb.linearVelocity = pelletDir * bulletSpeed + playerVel;
+                }
             }
         }
     }

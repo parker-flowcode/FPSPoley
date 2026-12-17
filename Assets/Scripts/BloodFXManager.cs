@@ -257,27 +257,27 @@ public class BloodFXManager : MonoBehaviour
         Light flash = root.AddComponent<Light>();
         flash.type = LightType.Point;
         flash.color = new Color(1f, 0.52f, 0.12f);
-        flash.intensity = 10f;
-        flash.range = radius * 2.2f;
+        flash.intensity = 15f;
+        flash.range = radius * 2.5f;
 
         ParticleSystem ps = root.AddComponent<ParticleSystem>();
         var main = ps.main;
-        main.duration = 0.65f;
+        main.duration = 0.75f;
         main.loop = false;
-        main.startLifetime = new ParticleSystem.MinMaxCurve(0.35f, 0.85f);
-        main.startSpeed = new ParticleSystem.MinMaxCurve(3.5f, 11.5f);
-        main.startSize = new ParticleSystem.MinMaxCurve(0.35f, 0.95f);
-        main.startColor = new ParticleSystem.MinMaxGradient(new Color(1f, 0.72f, 0.14f, 0.95f), new Color(1f, 0.22f, 0.05f, 0.95f));
+        main.startLifetime = new ParticleSystem.MinMaxCurve(0.40f, 0.95f);
+        main.startSpeed = new ParticleSystem.MinMaxCurve(4.5f, 14.5f);
+        main.startSize = new ParticleSystem.MinMaxCurve(0.45f, 1.35f);
+        main.startColor = new ParticleSystem.MinMaxGradient(new Color(1f, 0.76f, 0.18f, 0.98f), new Color(1f, 0.22f, 0.05f, 0.96f));
         main.gravityModifier = 0.35f;
         main.simulationSpace = ParticleSystemSimulationSpace.World;
 
         var emission = ps.emission;
         emission.rateOverTime = 0f;
-        emission.SetBursts(new[] { new ParticleSystem.Burst(0f, 38) });
+        emission.SetBursts(new[] { new ParticleSystem.Burst(0f, 55) });
 
         var shape = ps.shape;
         shape.shapeType = ParticleSystemShapeType.Sphere;
-        shape.radius = 0.4f;
+        shape.radius = 0.5f;
 
         var colLife = ps.colorOverLifetime;
         colLife.enabled = true;
@@ -293,8 +293,78 @@ public class BloodFXManager : MonoBehaviour
             rend.sharedMaterial = explosionParticleMat;
 
         ps.Play();
-        Destroy(flash, 0.22f);
-        Destroy(root, 1.5f);
+
+        // Segunda columna de humo oscuro POLYGON ascendente
+        GameObject smokeObj = new GameObject("ExplosionSmokePlume");
+        smokeObj.transform.SetParent(root.transform, false);
+        ParticleSystem smokePs = smokeObj.AddComponent<ParticleSystem>();
+        var sMain = smokePs.main;
+        sMain.duration = 1.1f;
+        sMain.loop = false;
+        sMain.startLifetime = new ParticleSystem.MinMaxCurve(0.9f, 1.8f);
+        sMain.startSpeed = new ParticleSystem.MinMaxCurve(2.0f, 6.0f);
+        sMain.startSize = new ParticleSystem.MinMaxCurve(0.65f, 1.65f);
+        sMain.startColor = new ParticleSystem.MinMaxGradient(new Color(0.24f, 0.24f, 0.25f, 0.88f), new Color(0.12f, 0.12f, 0.13f, 0.82f));
+        sMain.gravityModifier = -0.25f;
+        sMain.simulationSpace = ParticleSystemSimulationSpace.World;
+        var sEm = smokePs.emission;
+        sEm.rateOverTime = 0f;
+        sEm.SetBursts(new[] { new ParticleSystem.Burst(0.05f, 28) });
+        var sShape = smokePs.shape;
+        sShape.shapeType = ParticleSystemShapeType.Sphere;
+        sShape.radius = 0.75f;
+        var sColLife = smokePs.colorOverLifetime;
+        sColLife.enabled = true;
+        Gradient sg = new Gradient();
+        sg.SetKeys(
+            new[] { new GradientColorKey(new Color(0.30f, 0.28f, 0.28f), 0f), new GradientColorKey(new Color(0.14f, 0.14f, 0.15f), 1f) },
+            new[] { new GradientAlphaKey(0.85f, 0f), new GradientAlphaKey(0.60f, 0.55f), new GradientAlphaKey(0f, 1f) }
+        );
+        sColLife.color = sg;
+        var sRend = smokeObj.GetComponent<ParticleSystemRenderer>();
+        if (sRend != null && explosionParticleMat != null)
+            sRend.sharedMaterial = explosionParticleMat;
+        smokePs.Play();
+
+        // Esfera expansiva de fogonazo inicial estilo POLYGON
+        GameObject coreSphere = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+        coreSphere.name = "ExplosionCoreFlash";
+        coreSphere.transform.position = pos;
+        coreSphere.transform.localScale = Vector3.one * 0.6f;
+        Collider sphereCol = coreSphere.GetComponent<Collider>();
+        if (sphereCol != null) Destroy(sphereCol);
+        Renderer coreRend = coreSphere.GetComponent<Renderer>();
+        if (coreRend != null)
+        {
+            Shader unlitSh = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Standard");
+            if (unlitSh != null)
+            {
+                Material coreMat = new Material(unlitSh);
+                if (coreMat.HasProperty("_BaseColor")) coreMat.SetColor("_BaseColor", new Color(1f, 0.72f, 0.18f, 0.95f));
+                coreRend.sharedMaterial = coreMat;
+            }
+        }
+        StartCoroutine(AnimateExplosionFlashSphere(coreSphere, radius));
+
+        Destroy(flash, 0.26f);
+        Destroy(root, 2.4f);
+    }
+
+    private System.Collections.IEnumerator AnimateExplosionFlashSphere(GameObject sphere, float radius)
+    {
+        if (sphere == null) yield break;
+        float dur = 0.18f;
+        float t = 0f;
+        float maxScale = Mathf.Clamp(radius * 0.65f, 3.2f, 6.2f);
+        while (t < dur && sphere != null)
+        {
+            t += Time.deltaTime;
+            float k = Mathf.Clamp01(t / dur);
+            float ease = 1f - Mathf.Pow(1f - k, 2f);
+            sphere.transform.localScale = Vector3.one * Mathf.Lerp(0.6f, maxScale, ease);
+            yield return null;
+        }
+        if (sphere != null) Destroy(sphere);
     }
 
     /// <summary>

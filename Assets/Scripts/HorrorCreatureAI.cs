@@ -14,6 +14,16 @@ using UnityEngine.AI;
 [RequireComponent(typeof(NavMeshAgent))]
 public class HorrorCreatureAI : MonoBehaviour
 {
+    public enum CreatureArchetype
+    {
+        GenericMonster = 0,
+        GiantSpider = 1,
+        Zombie = 2
+    }
+
+    [Header("Arquetipo de Criatura")]
+    public CreatureArchetype archetype = CreatureArchetype.GenericMonster;
+
     [Header("Referencias")]
     public NavMeshAgent agent;
     public Transform player;
@@ -39,9 +49,9 @@ public class HorrorCreatureAI : MonoBehaviour
     public float enrageDamageMultiplier = 1.20f;
 
     [Header("Audio, Emergencia del Suelo y Rugido")]
-    public float emergeDuration = 1.45f;
-    public float emergeDepth = 2.35f;
-    public float introRoarDuration = 0.75f;
+    public float emergeDuration = 0.95f;
+    public float emergeDepth = 1.35f;
+    public float introRoarDuration = 0.65f;
     public float minGrowlInterval = 4.0f;
     public float maxGrowlInterval = 7.5f;
 
@@ -81,6 +91,7 @@ public class HorrorCreatureAI : MonoBehaviour
     private bool useProceduralRig = false;
     private float rigWalkPhase = 0f;
     private float rigSmoothedSpeed = 0f;
+    private float animPhaseOffset = 0f;
     private Transform rigSpine, rigChest, rigHead;
     private Transform rigShoulderL, rigElbowL, rigHandL;
     private Transform rigShoulderR, rigElbowR, rigHandR;
@@ -97,11 +108,15 @@ public class HorrorCreatureAI : MonoBehaviour
             agent = GetComponent<NavMeshAgent>();
 
         visualRoot = transform.Find("Creep_Model");
+        if (visualRoot == null && transform.childCount > 0)
+            visualRoot = transform.GetChild(0);
         if (visualRoot != null)
         {
             visualBaseLocalPos = visualRoot.localPosition;
             visualBaseLocalRot = visualRoot.localRotation;
         }
+
+        animPhaseOffset = Random.Range(0f, Mathf.PI * 2f);
 
         auraLight = GetComponentInChildren<Light>(true);
         if (auraLight != null)
@@ -117,15 +132,34 @@ public class HorrorCreatureAI : MonoBehaviour
             anim.applyRootMotion = false;
             anim.cullingMode = AnimatorCullingMode.AlwaysAnimate;
             if (anim.runtimeAnimatorController != null)
+            {
                 anyHasController = true;
+                if (archetype == CreatureArchetype.GenericMonster &&
+                    anim.runtimeAnimatorController.name.ToLowerInvariant().Contains("spider"))
+                {
+                    archetype = CreatureArchetype.GiantSpider;
+                }
+            }
         }
 
         if (!anyHasController)
         {
             CacheProceduralRigBones(primaryAnim);
+            if (archetype == CreatureArchetype.GenericMonster && useProceduralRig)
+            {
+                string lowerName = gameObject.name.ToLowerInvariant();
+                if (lowerName.Contains("zombie") || FindRigChild(transform, "upper_arm.L") != null)
+                    archetype = CreatureArchetype.Zombie;
+            }
             foreach (Animator anim in animators)
                 if (anim != null && anim.runtimeAnimatorController == null)
                     anim.enabled = false;
+        }
+
+        if (archetype == CreatureArchetype.GiantSpider)
+        {
+            emergeDepth = Mathf.Min(emergeDepth, 1.15f);
+            emergeDuration = Mathf.Min(emergeDuration, 0.90f);
         }
 
         Rigidbody rb = GetComponent<Rigidbody>();
@@ -199,11 +233,15 @@ public class HorrorCreatureAI : MonoBehaviour
         if (!isEnraged && healthRatio <= enrageThreshold && roarTimer <= 0f)
         {
             isEnraged = true;
-            roarTimer = 1.10f;
+            roarTimer = 1.05f;
             attackLockTimer = 0f;
             pendingHitDamage = false;
-            CrossFadeAll("Roar", 0.10f, 1.65f, forceRestart: true);
+            CrossFadeAll("Roar", 0.10f, 1.45f, forceRestart: true);
             SoundManager.Instance?.PlayMonsterRoar(transform.position);
+        }
+        else if (isHeadshot && archetype == CreatureArchetype.GiantSpider && attackLockTimer <= 0f && roarTimer <= 0f)
+        {
+            CrossFadeAll("TakeDamage", 0.08f, 1.35f, forceRestart: true);
         }
     }
 
@@ -563,43 +601,84 @@ public class HorrorCreatureAI : MonoBehaviour
         if (animators == null || animators.Length == 0) return;
 
         bool stateChanged = forceRestart || currentAnimState != stateName;
-        int hash = Animator.StringToHash(stateName);
 
         foreach (Animator anim in animators)
         {
             if (anim == null || !anim.isActiveAndEnabled || anim.runtimeAnimatorController == null)
                 continue;
 
-            anim.speed = animSpeed;
-            if (stateChanged && anim.HasState(0, hash))
-                anim.CrossFadeInFixedTime(hash, fadeDuration, 0, 0f);
+            int resolvedHash = ResolveAnimatorStateHash(anim, stateName, out float speedScale);
+            if (resolvedHash == 0) continue;
+
+            anim.speed = animSpeed * speedScale;
+            if (stateChanged)
+                anim.CrossFadeInFixedTime(resolvedHash, fadeDuration, 0, 0f);
         }
 
         if (stateChanged)
             currentAnimState = stateName;
     }
 
+    private static int ResolveAnimatorStateHash(Animator anim, string logicalState, out float speedScale)
+    {
+        speedScale = 1f;
+        int direct = Animator.StringToHash(logicalState);
+        if (anim.HasState(0, direct))
+            return direct;
+
+        // Compatibilidad automática con SpiderAnimator.controller (Idle, Walk, Attack, TakeDamage, Death) y otros controllers
+        switch (logicalState)
+        {
+            case "Idle2":
+                return TryState(anim, "Idle");
+            case "Run":
+                speedScale = 1.35f;
+                return TryState(anim, "Walk");
+            case "Bite":
+            case "Punch":
+                speedScale = 0.85f;
+                return TryState(anim, "Attack");
+            case "Roar":
+                int td = TryState(anim, "TakeDamage");
+                if (td != 0) return td;
+                int atk = TryState(anim, "Attack");
+                return atk != 0 ? atk : TryState(anim, "Idle");
+            case "TakeDamage":
+                return TryState(anim, "TakeDamage");
+            case "Death":
+                return TryState(anim, "Death");
+            default:
+                return 0;
+        }
+    }
+
+    private static int TryState(Animator anim, string candidate)
+    {
+        int h = Animator.StringToHash(candidate);
+        return anim.HasState(0, h) ? h : 0;
+    }
+
     private void CacheProceduralRigBones(Animator anim)
     {
-        rigSpine = GetRigBone(anim, HumanBodyBones.Spine, "Spine_01");
-        rigChest = GetRigBone(anim, HumanBodyBones.Chest, "Spine_02");
-        rigHead = GetRigBone(anim, HumanBodyBones.Head, "Head");
+        rigSpine = GetRigBone(anim, HumanBodyBones.Spine, "Spine_01", "spine.001", "spine.002", "spine");
+        rigChest = GetRigBone(anim, HumanBodyBones.Chest, "Spine_02", "spine.003", "spine.002");
+        rigHead = GetRigBone(anim, HumanBodyBones.Head, "Head", "spine.006", "head");
 
-        rigShoulderL = GetRigBone(anim, HumanBodyBones.LeftUpperArm, "Shoulder_L");
-        rigElbowL = GetRigBone(anim, HumanBodyBones.LeftLowerArm, "Elbow_L");
-        rigHandL = GetRigBone(anim, HumanBodyBones.LeftHand, "Hand_L");
+        rigShoulderL = GetRigBone(anim, HumanBodyBones.LeftUpperArm, "Shoulder_L", "upper_arm.L", "UpperArm_L");
+        rigElbowL = GetRigBone(anim, HumanBodyBones.LeftLowerArm, "Elbow_L", "forearm.L", "LowerArm_L");
+        rigHandL = GetRigBone(anim, HumanBodyBones.LeftHand, "Hand_L", "hand.L");
 
-        rigShoulderR = GetRigBone(anim, HumanBodyBones.RightUpperArm, "Shoulder_R");
-        rigElbowR = GetRigBone(anim, HumanBodyBones.RightLowerArm, "Elbow_R");
-        rigHandR = GetRigBone(anim, HumanBodyBones.RightHand, "Hand_R");
+        rigShoulderR = GetRigBone(anim, HumanBodyBones.RightUpperArm, "Shoulder_R", "upper_arm.R", "UpperArm_R");
+        rigElbowR = GetRigBone(anim, HumanBodyBones.RightLowerArm, "Elbow_R", "forearm.R", "LowerArm_R");
+        rigHandR = GetRigBone(anim, HumanBodyBones.RightHand, "Hand_R", "hand.R");
 
-        rigThighL = GetRigBone(anim, HumanBodyBones.LeftUpperLeg, "UpperLeg_L");
-        rigShinL = GetRigBone(anim, HumanBodyBones.LeftLowerLeg, "LowerLeg_L");
-        rigFootL = GetRigBone(anim, HumanBodyBones.LeftFoot, "Foot_L");
+        rigThighL = GetRigBone(anim, HumanBodyBones.LeftUpperLeg, "UpperLeg_L", "thigh.L");
+        rigShinL = GetRigBone(anim, HumanBodyBones.LeftLowerLeg, "LowerLeg_L", "shin.L");
+        rigFootL = GetRigBone(anim, HumanBodyBones.LeftFoot, "Foot_L", "foot.L");
 
-        rigThighR = GetRigBone(anim, HumanBodyBones.RightUpperLeg, "UpperLeg_R");
-        rigShinR = GetRigBone(anim, HumanBodyBones.RightLowerLeg, "LowerLeg_R");
-        rigFootR = GetRigBone(anim, HumanBodyBones.RightFoot, "Foot_R");
+        rigThighR = GetRigBone(anim, HumanBodyBones.RightUpperLeg, "UpperLeg_R", "thigh.R");
+        rigShinR = GetRigBone(anim, HumanBodyBones.RightLowerLeg, "LowerLeg_R", "shin.R");
+        rigFootR = GetRigBone(anim, HumanBodyBones.RightFoot, "Foot_R", "foot.R");
 
         RegisterRigBone(rigSpine); RegisterRigBone(rigChest); RegisterRigBone(rigHead);
         RegisterRigBone(rigShoulderL); RegisterRigBone(rigElbowL); RegisterRigBone(rigHandL);
@@ -610,14 +689,22 @@ public class HorrorCreatureAI : MonoBehaviour
         useProceduralRig = rigBones.Count >= 6;
     }
 
-    private Transform GetRigBone(Animator anim, HumanBodyBones bone, string fallbackName)
+    private Transform GetRigBone(Animator anim, HumanBodyBones bone, params string[] fallbackNames)
     {
         if (anim != null && anim.isHuman)
         {
             Transform t = anim.GetBoneTransform(bone);
             if (t != null) return t;
         }
-        return FindRigChild(transform, fallbackName);
+        if (fallbackNames != null)
+        {
+            for (int i = 0; i < fallbackNames.Length; i++)
+            {
+                Transform f = FindRigChild(transform, fallbackNames[i]);
+                if (f != null) return f;
+            }
+        }
+        return null;
     }
 
     private static Transform FindRigChild(Transform parent, string name)
@@ -658,36 +745,49 @@ public class HorrorCreatureAI : MonoBehaviour
             return;
         }
 
-        float rawSpeed = (agent != null && agent.enabled && !agent.isStopped) ? new Vector2(agent.velocity.x, agent.velocity.z).magnitude : 0f;
+        float rawSpeed = (agent != null && agent.enabled && agent.isOnNavMesh && !agent.isStopped) ? new Vector2(agent.velocity.x, agent.velocity.z).magnitude : 0f;
         rigSmoothedSpeed = Mathf.Lerp(rigSmoothedSpeed, rawSpeed, dt * 9f);
         float moveNorm = Mathf.Clamp01(rigSmoothedSpeed / Mathf.Max(2f, chaseSpeed));
 
         if (moveNorm > 0.05f)
             rigWalkPhase += Mathf.Clamp(rigSmoothedSpeed, 1f, 8f) * dt * 2.55f;
 
-        // 1. Piernas corriendo o en guardia monstruosa
+        bool isZombie = archetype == CreatureArchetype.Zombie;
+
+        // 1. Piernas corriendo o en guardia monstruosa/zombie
         if (rigThighL != null && rigShinL != null && rigFootL != null && rigThighR != null && rigShinR != null && rigFootR != null)
         {
-            float swing = moveNorm > 0.06f ? 38f * moveNorm * Mathf.Deg2Rad : 0.10f;
-            float knee = moveNorm > 0.06f ? 48f * moveNorm * Mathf.Deg2Rad : 0.16f;
+            float swing = moveNorm > 0.06f ? (isZombie ? 34f : 38f) * moveNorm * Mathf.Deg2Rad : 0.10f;
+            float knee = moveNorm > 0.06f ? (isZombie ? 44f : 48f) * moveNorm * Mathf.Deg2Rad : 0.16f;
             PoseMonsterLeg(rigThighL, rigShinL, rigFootL, rigWalkPhase, swing, knee);
             PoseMonsterLeg(rigThighR, rigShinR, rigFootR, rigWalkPhase + Mathf.PI, swing, knee);
         }
 
-        // 2. Torso encorvado, rugido y flinch de impacto
-        float hunch = isEmerging || roarTimer > 0f ? -18f : (14f + moveNorm * 10f + attackLungeProgress * 16f);
+        // 2. Torso encorvado, balanceo zombie, rugido y flinch de impacto
+        float zombieTilt = isZombie ? Mathf.Sin(Time.time * 2.8f + animPhaseOffset) * 9f : 0f;
+        float zombieHeadRoll = isZombie ? Mathf.Sin(Time.time * 3.4f + animPhaseOffset) * 14f + 8f : 0f;
+        float hunch = isEmerging || roarTimer > 0f ? -18f : ((isZombie ? 20f : 14f) + moveNorm * 10f + attackLungeProgress * 18f);
         float roarHead = (isEmerging || roarTimer > 0f) ? -34f : (-hitRecoilWeight * 24f);
-        if (rigSpine != null) RotateBoneAxis(rigSpine, transform.right, hunch * 0.55f);
+        if (rigSpine != null)
+        {
+            RotateBoneAxis(rigSpine, transform.right, hunch * 0.55f);
+            if (isZombie) RotateBoneAxis(rigSpine, transform.forward, zombieTilt * 0.45f);
+        }
         if (rigChest != null)
         {
             RotateBoneAxis(rigChest, transform.right, hunch * 0.45f - hitRecoilWeight * 16f);
-            RotateBoneAxis(rigChest, transform.up, Mathf.Sin(rigWalkPhase) * 10f * moveNorm + hitRecoilWeight * hitRecoilSide * 18f);
+            RotateBoneAxis(rigChest, transform.up, Mathf.Sin(rigWalkPhase) * (isZombie ? 14f : 10f) * moveNorm + hitRecoilWeight * hitRecoilSide * 18f);
+            if (isZombie) RotateBoneAxis(rigChest, transform.forward, zombieTilt * 0.55f);
         }
-        if (rigHead != null) RotateBoneAxis(rigHead, transform.right, roarHead);
+        if (rigHead != null)
+        {
+            RotateBoneAxis(rigHead, transform.right, roarHead);
+            if (isZombie) RotateBoneAxis(rigHead, transform.forward, zombieHeadRoll);
+        }
 
-        // 3. Brazos garras: levantados al rugir, zarpazo alterno al atacar, corriendo hacia el jugador
+        // 3. Brazos garras: zombies avanzan con brazos extendidos al frente listos para agarrar y dar zarpazos brutales
         float slashR = attackLungeProgress > 0.01f ? Mathf.Sin(attackLungeProgress * Mathf.PI) : 0f;
-        float armCycle = Mathf.Sin(rigWalkPhase) * 0.35f * moveNorm;
+        float armCycle = Mathf.Sin(rigWalkPhase) * (isZombie ? 0.22f : 0.35f) * moveNorm;
         Vector3 lArmDir, rArmDir;
         if (isEmerging || roarTimer > 0f)
         {
@@ -696,8 +796,23 @@ public class HorrorCreatureAI : MonoBehaviour
         }
         else if (slashR > 0.05f)
         {
-            lArmDir = transform.TransformDirection(new Vector3(-0.35f, 0.45f - slashR * 0.85f, 0.95f));
-            rArmDir = transform.TransformDirection(new Vector3(0.35f, 0.55f - slashR * 0.95f, 0.95f));
+            if (alternateBite)
+            {
+                lArmDir = transform.TransformDirection(new Vector3(-0.28f, 0.55f - slashR * 0.95f, 0.95f));
+                rArmDir = transform.TransformDirection(new Vector3(0.32f, 0.10f + slashR * 0.30f, 0.88f));
+            }
+            else
+            {
+                lArmDir = transform.TransformDirection(new Vector3(-0.32f, 0.10f + slashR * 0.30f, 0.88f));
+                rArmDir = transform.TransformDirection(new Vector3(0.28f, 0.55f - slashR * 0.95f, 0.95f));
+            }
+        }
+        else if (isZombie)
+        {
+            // Pose clásica de zombie agresivo: brazos tendidos hacia delante con oscilación orgánica
+            float reachWave = Mathf.Sin(Time.time * 4.2f + animPhaseOffset) * 0.08f;
+            lArmDir = transform.TransformDirection(new Vector3(-0.22f, 0.08f + armCycle + reachWave, 0.96f));
+            rArmDir = transform.TransformDirection(new Vector3(0.22f, 0.02f - armCycle - reachWave, 0.96f));
         }
         else
         {

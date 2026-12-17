@@ -340,7 +340,7 @@ public class EnemyProceduralAnimator : MonoBehaviour
         float displacedSpeed = delta.magnitude / dt;
 
         float agentSpeed = 0f;
-        if (agent != null && agent.enabled && !agent.isStopped)
+        if (agent != null && agent.enabled && agent.isOnNavMesh && !agent.isStopped)
         {
             Vector3 v = agent.velocity;
             v.y = 0f;

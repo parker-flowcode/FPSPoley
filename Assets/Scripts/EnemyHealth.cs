@@ -78,7 +78,7 @@ public class EnemyHealth : MonoBehaviour
         foreach (Transform child in parent)
         {
             string lower = child.name.ToLowerInvariant();
-            if (lower == "head" || lower.Contains("head")) return child;
+            if (lower == "head" || lower.Contains("head") || lower == "spine.006" || lower.Contains("skull")) return child;
             Transform found = FindHeadBoneRecursive(child);
             if (found != null) return found;
         }

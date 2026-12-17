@@ -47,9 +47,15 @@ public class LootChest : MonoBehaviour
 
     public bool IsOpened => isOpened;
 
+    void Awake()
+    {
+        RemoveLightBeacons();
+    }
+
     void Start()
     {
         initialScale = transform.localScale;
+        RemoveLightBeacons();
 
         if (chestAnimator == null)
             chestAnimator = GetComponentInChildren<Animator>(true);
@@ -69,6 +75,87 @@ public class LootChest : MonoBehaviour
 
         ApplyRarityVisuals(opened: false);
         PlayIdleAnimation();
+        AlignInteractionColliderToVisuals();
+    }
+
+    /// <summary>
+    /// Centra el BoxCollider exactamente sobre la malla visible del cofre (excluyendo haces de luz/partículas)
+    /// para que la interacción con E coincida con el cofre y no quede desplazada hacia delante.
+    /// </summary>
+    private void AlignInteractionColliderToVisuals()
+    {
+        BoxCollider col = GetComponent<BoxCollider>();
+        if (col == null) col = gameObject.AddComponent<BoxCollider>();
+
+        Renderer[] renderers = GetComponentsInChildren<Renderer>(false);
+        bool hasBounds = false;
+        Bounds localBounds = default;
+
+        foreach (Renderer r in renderers)
+        {
+            if (r == null || r == beaconBeamRenderer || r is ParticleSystemRenderer)
+                continue;
+            string n = r.gameObject.name.ToLowerInvariant();
+            if (n.Contains("beacon") || n.Contains("beam") || n.Contains("fx") || n.Contains("light"))
+                continue;
+
+            Bounds wb = r.bounds;
+            if (wb.size.sqrMagnitude < 0.0001f) continue;
+
+            Vector3 c = wb.center;
+            Vector3 e = wb.extents;
+            for (int sx = -1; sx <= 1; sx += 2)
+            for (int sy = -1; sy <= 1; sy += 2)
+            for (int sz = -1; sz <= 1; sz += 2)
+            {
+                Vector3 cornerLocal = transform.InverseTransformPoint(c + new Vector3(e.x * sx, e.y * sy, e.z * sz));
+                if (!hasBounds)
+                {
+                    localBounds = new Bounds(cornerLocal, Vector3.zero);
+                    hasBounds = true;
+                }
+                else
+                {
+                    localBounds.Encapsulate(cornerLocal);
+                }
+            }
+        }
+
+        if (hasBounds)
+        {
+            col.center = localBounds.center;
+            col.size = new Vector3(
+                Mathf.Max(0.95f, localBounds.size.x + 0.16f),
+                Mathf.Max(0.85f, localBounds.size.y + 0.12f),
+                Mathf.Max(0.95f, localBounds.size.z + 0.16f)
+            );
+        }
+
+        if (beaconBeamRenderer != null)
+        {
+            Destroy(beaconBeamRenderer.gameObject);
+            beaconBeamRenderer = null;
+        }
+    }
+
+    private void RemoveLightBeacons()
+    {
+        if (beaconBeamRenderer != null)
+        {
+            Destroy(beaconBeamRenderer.gameObject);
+            beaconBeamRenderer = null;
+        }
+
+        for (int i = transform.childCount - 1; i >= 0; i--)
+        {
+            Transform child = transform.GetChild(i);
+            if (child == null) continue;
+            string lower = child.name.ToLowerInvariant();
+            if (lower.Contains("beacon") || lower.Contains("beam"))
+            {
+                Destroy(child.gameObject);
+            }
+        }
     }
 
     private void AutoResolvePolyStyleParts()
@@ -385,19 +472,6 @@ public class LootChest : MonoBehaviour
         {
             rarityLight.color = col;
             rarityLight.enabled = !opened;
-        }
-
-        if (beaconBeamRenderer != null)
-        {
-            beaconBeamRenderer.gameObject.SetActive(!opened);
-            if (!opened && beaconBeamRenderer.material != null)
-            {
-                Color beamCol = new Color(col.r, col.g, col.b, 0.24f);
-                if (beaconBeamRenderer.material.HasProperty("_BaseColor"))
-                    beaconBeamRenderer.material.SetColor("_BaseColor", beamCol);
-                else
-                    beaconBeamRenderer.material.color = beamCol;
-            }
         }
     }
 

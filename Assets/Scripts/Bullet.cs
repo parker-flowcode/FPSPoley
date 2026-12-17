@@ -41,14 +41,16 @@ public class Bullet : MonoBehaviour
     private bool hasImpacted = false;
     private bool playedWhiz = false;
     private Vector3 previousPosition;
+    private Rigidbody cachedRb;
+    private ParticleSystem rocketExhaustParticles;
 
     void Awake()
     {
-        Rigidbody rb = GetComponent<Rigidbody>();
-        if (rb != null)
+        cachedRb = GetComponent<Rigidbody>();
+        if (cachedRb != null)
         {
-            rb.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
-            rb.interpolation = RigidbodyInterpolation.Interpolate;
+            cachedRb.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
+            cachedRb.interpolation = RigidbodyInterpolation.Interpolate;
         }
         previousPosition = transform.position;
     }
@@ -56,6 +58,16 @@ public class Bullet : MonoBehaviour
     void Start()
     {
         previousPosition = transform.position;
+        if (isExplosive)
+        {
+            sweepRadius = Mathf.Max(sweepRadius, 0.26f);
+            explosionRadius = Mathf.Max(explosionRadius, 8.0f);
+            damage = Mathf.Max(damage, 210f);
+            SphereCollider sc = GetComponent<SphereCollider>();
+            if (sc != null) sc.radius = Mathf.Max(sc.radius, 0.18f);
+            if (cachedRb != null) cachedRb.useGravity = false;
+            EnsurePolygonRocketVisuals();
+        }
         ApplyTeamVisuals();
         CheckPointBlankOverlap();
         Destroy(gameObject, vidaUtil);
@@ -101,6 +113,14 @@ public class Bullet : MonoBehaviour
     void FixedUpdate()
     {
         if (hasImpacted) return;
+
+        if (isExplosive && cachedRb != null)
+        {
+            // Trayectoria balística pesada realista para el cohete RPG + alineación en vuelo
+            cachedRb.linearVelocity += Vector3.down * (3.2f * Time.fixedDeltaTime);
+            if (cachedRb.linearVelocity.sqrMagnitude > 0.5f)
+                transform.forward = cachedRb.linearVelocity.normalized;
+        }
 
         Vector3 currentPos = transform.position;
         Vector3 delta = currentPos - previousPosition;
@@ -204,10 +224,24 @@ public class Bullet : MonoBehaviour
 
         if (isExplosive)
         {
+            DetachRocketExhaust();
+
             Collider[] blastHits = Physics.OverlapSphere(hitPoint, explosionRadius, ~0, QueryTriggerInteraction.Ignore);
             var damaged = new System.Collections.Generic.HashSet<EnemyHealth>();
             var damagedPlayers = new System.Collections.Generic.HashSet<PlayerHealth>();
-            Vector3 blastOrigin = hitPoint + hitNormal * 0.12f;
+            Vector3 blastOrigin = hitPoint + hitNormal * 0.14f;
+
+            // Impacto directo garantizado al enemigo alcanzado sin chequeo de oclusión
+            if (hitCollider != null)
+            {
+                EnemyHealth directEnemy = hitCollider.GetComponentInParent<EnemyHealth>();
+                if (directEnemy != null && damaged.Add(directEnemy))
+                {
+                    Vector3 targetChest = directEnemy.transform.position + Vector3.up * 1.0f;
+                    directEnemy.RecibirDaño(damage, false, false);
+                    BloodFXManager.EnsureInstance().SpawnBloodBurst(targetChest, Vector3.up, 20, heavy: true);
+                }
+            }
 
             foreach (Collider col in blastHits)
             {
@@ -218,7 +252,7 @@ public class Bullet : MonoBehaviour
                     if (!IsBlastOccluded(blastOrigin, targetChest, enemy.transform))
                     {
                         float dist = Vector3.Distance(hitPoint, targetChest);
-                        float falloff = Mathf.Lerp(1f, 0.35f, Mathf.Clamp01(dist / explosionRadius));
+                        float falloff = Mathf.Lerp(1f, 0.40f, Mathf.Clamp01(dist / explosionRadius));
                         enemy.RecibirDaño(damage * falloff, false, false);
                         BloodFXManager.EnsureInstance().SpawnBloodBurst(targetChest, Vector3.up, 16, heavy: true);
                     }
@@ -288,10 +322,173 @@ public class Bullet : MonoBehaviour
             if (h.collider == null) continue;
             if (h.collider.transform.IsChildOf(transform)) continue;
             if (targetRoot != null && h.collider.transform.IsChildOf(targetRoot)) continue;
-            if (h.collider.GetComponentInParent<Bullet>() != null || h.collider.GetComponentInParent<Grenade>() != null) continue;
+            if (h.collider.GetComponentInParent<Bullet>() != null ||
+                h.collider.GetComponentInParent<Grenade>() != null ||
+                h.collider.GetComponentInParent<EnemyHealth>() != null) continue;
             return true;
         }
         return false;
+    }
+
+    private void DetachRocketExhaust()
+    {
+        if (rocketExhaustParticles == null)
+        {
+            Transform ex = transform.Find("PolygonRocketVisual/RocketExhaust");
+            if (ex != null) rocketExhaustParticles = ex.GetComponent<ParticleSystem>();
+        }
+        if (rocketExhaustParticles != null)
+        {
+            GameObject exhaustObj = rocketExhaustParticles.gameObject;
+            exhaustObj.transform.SetParent(null, true);
+            rocketExhaustParticles.Stop(true, ParticleSystemStopBehavior.StopEmitting);
+            Destroy(exhaustObj, 2.0f);
+            rocketExhaustParticles = null;
+        }
+    }
+
+    private void EnsurePolygonRocketVisuals()
+    {
+        Transform existingVisual = transform.Find("PolygonRocketVisual");
+        if (existingVisual != null)
+        {
+            Transform ex = existingVisual.Find("RocketExhaust");
+            if (ex != null) rocketExhaustParticles = ex.GetComponent<ParticleSystem>();
+            return;
+        }
+
+        // Ocultar cualquier malla heredada de bala normal (ej. SM_Bullet_01)
+        foreach (MeshRenderer mr in GetComponentsInChildren<MeshRenderer>(true))
+            mr.enabled = false;
+        foreach (TrailRenderer tr in GetComponentsInChildren<TrailRenderer>(true))
+            tr.enabled = false;
+
+        GameObject visualRoot = new GameObject("PolygonRocketVisual");
+        visualRoot.transform.SetParent(transform, false);
+        visualRoot.transform.localPosition = Vector3.zero;
+        visualRoot.transform.localRotation = Quaternion.identity;
+
+        Shader litShader = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
+        Shader unlitShader = Shader.Find("Universal Render Pipeline/Unlit") ?? litShader;
+        Shader particleShader = Shader.Find("Universal Render Pipeline/Particles/Unlit") ?? unlitShader;
+
+        Material oliveMat = CreateRocketMat(litShader, new Color(0.24f, 0.30f, 0.18f), 0.28f, false);
+        Material metalMat = CreateRocketMat(litShader, new Color(0.20f, 0.22f, 0.25f), 0.55f, false);
+        Material redMat = CreateRocketMat(litShader, new Color(0.76f, 0.15f, 0.12f), 0.35f, false);
+        Material flameMat = CreateRocketMat(unlitShader, new Color(1f, 0.58f, 0.12f), 0f, true);
+
+        // Cuerpo cilíndrico militar
+        CreateRocketPart(visualRoot.transform, "RocketBody", PrimitiveType.Cylinder,
+            Vector3.zero, Quaternion.Euler(90f, 0f, 0f), new Vector3(0.14f, 0.34f, 0.14f), oliveMat);
+
+        // Collarín metálico
+        CreateRocketPart(visualRoot.transform, "RocketCollar", PrimitiveType.Cylinder,
+            new Vector3(0f, 0f, 0.28f), Quaternion.Euler(90f, 0f, 0f), new Vector3(0.16f, 0.05f, 0.16f), metalMat);
+
+        // Ojiva roja explosiva
+        CreateRocketPart(visualRoot.transform, "RocketWarhead", PrimitiveType.Sphere,
+            new Vector3(0f, 0f, 0.40f), Quaternion.identity, new Vector3(0.18f, 0.18f, 0.30f), redMat);
+
+        // 4 aletas estabilizadoras traseras
+        CreateRocketPart(visualRoot.transform, "RocketFins_H", PrimitiveType.Cube,
+            new Vector3(0f, 0f, -0.28f), Quaternion.identity, new Vector3(0.34f, 0.025f, 0.16f), metalMat);
+        CreateRocketPart(visualRoot.transform, "RocketFins_V", PrimitiveType.Cube,
+            new Vector3(0f, 0f, -0.28f), Quaternion.identity, new Vector3(0.025f, 0.34f, 0.16f), metalMat);
+
+        // Núcleo de llama trasera + luz dinámica
+        CreateRocketPart(visualRoot.transform, "RocketFlame", PrimitiveType.Sphere,
+            new Vector3(0f, 0f, -0.42f), Quaternion.identity, new Vector3(0.13f, 0.13f, 0.24f), flameMat);
+
+        GameObject lightObj = new GameObject("RocketThrusterLight");
+        lightObj.transform.SetParent(visualRoot.transform, false);
+        lightObj.transform.localPosition = new Vector3(0f, 0f, -0.45f);
+        Light l = lightObj.AddComponent<Light>();
+        l.type = LightType.Point;
+        l.color = new Color(1f, 0.56f, 0.16f);
+        l.intensity = 5.5f;
+        l.range = 8f;
+
+        // Estela gruesa naranja -> humo
+        GameObject trailObj = new GameObject("RocketTrail");
+        trailObj.transform.SetParent(visualRoot.transform, false);
+        trailObj.transform.localPosition = new Vector3(0f, 0f, -0.42f);
+        TrailRenderer trail = trailObj.AddComponent<TrailRenderer>();
+        trail.time = 0.42f;
+        trail.startWidth = 0.24f;
+        trail.endWidth = 0.02f;
+        trail.minVertexDistance = 0.08f;
+        if (particleShader != null)
+        {
+            Material trailMat = new Material(particleShader);
+            if (trailMat.HasProperty("_BaseColor")) trailMat.SetColor("_BaseColor", new Color(1f, 0.55f, 0.15f, 0.85f));
+            trail.sharedMaterial = trailMat;
+        }
+        Gradient tg = new Gradient();
+        tg.SetKeys(
+            new[] { new GradientColorKey(new Color(1f, 0.65f, 0.15f), 0f), new GradientColorKey(new Color(0.55f, 0.55f, 0.55f), 0.4f), new GradientColorKey(new Color(0.25f, 0.25f, 0.25f), 1f) },
+            new[] { new GradientAlphaKey(0.95f, 0f), new GradientAlphaKey(0.55f, 0.5f), new GradientAlphaKey(0f, 1f) }
+        );
+        trail.colorGradient = tg;
+
+        // Estela continua de humo y chispas en espacio mundial
+        GameObject exhaustObj = new GameObject("RocketExhaust");
+        exhaustObj.transform.SetParent(visualRoot.transform, false);
+        exhaustObj.transform.localPosition = new Vector3(0f, 0f, -0.46f);
+        ParticleSystem ps = exhaustObj.AddComponent<ParticleSystem>();
+        var main = ps.main;
+        main.duration = 5f;
+        main.loop = true;
+        main.startLifetime = new ParticleSystem.MinMaxCurve(0.45f, 0.85f);
+        main.startSpeed = new ParticleSystem.MinMaxCurve(1.2f, 3.2f);
+        main.startSize = new ParticleSystem.MinMaxCurve(0.22f, 0.52f);
+        main.startColor = new ParticleSystem.MinMaxGradient(new Color(1f, 0.55f, 0.12f, 0.9f), new Color(0.32f, 0.32f, 0.32f, 0.78f));
+        main.gravityModifier = -0.15f;
+        main.simulationSpace = ParticleSystemSimulationSpace.World;
+        var emission = ps.emission;
+        emission.rateOverTime = 55f;
+        var shape = ps.shape;
+        shape.shapeType = ParticleSystemShapeType.Cone;
+        shape.angle = 14f;
+        shape.radius = 0.05f;
+        shape.rotation = new Vector3(0f, 180f, 0f);
+        var rend = exhaustObj.GetComponent<ParticleSystemRenderer>();
+        if (rend != null && particleShader != null)
+        {
+            Material pMat = new Material(particleShader);
+            if (pMat.HasProperty("_BaseColor")) pMat.SetColor("_BaseColor", new Color(0.85f, 0.85f, 0.85f, 0.8f));
+            rend.sharedMaterial = pMat;
+        }
+        ps.Play();
+        rocketExhaustParticles = ps;
+    }
+
+    private static void CreateRocketPart(Transform parent, string name, PrimitiveType type, Vector3 localPos, Quaternion localRot, Vector3 localScale, Material mat)
+    {
+        GameObject part = GameObject.CreatePrimitive(type);
+        part.name = name;
+        part.transform.SetParent(parent, false);
+        part.transform.localPosition = localPos;
+        part.transform.localRotation = localRot;
+        part.transform.localScale = localScale;
+        Collider c = part.GetComponent<Collider>();
+        if (c != null) Destroy(c);
+        Renderer r = part.GetComponent<Renderer>();
+        if (r != null && mat != null) r.sharedMaterial = mat;
+    }
+
+    private static Material CreateRocketMat(Shader shader, Color col, float smoothness, bool emissive)
+    {
+        if (shader == null) return null;
+        Material m = new Material(shader);
+        if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", col);
+        if (m.HasProperty("_Color")) m.SetColor("_Color", col);
+        if (m.HasProperty("_Smoothness")) m.SetFloat("_Smoothness", smoothness);
+        if (emissive)
+        {
+            m.EnableKeyword("_EMISSION");
+            if (m.HasProperty("_EmissionColor")) m.SetColor("_EmissionColor", col * 2.5f);
+        }
+        return m;
     }
 
     private void SpawnImpactFeedback(Vector3 hitPoint, Vector3 hitNormal, bool hitCharacter)

@@ -41,10 +41,11 @@ public class GameManager : MonoBehaviour
     public GameState CurrentState { get; private set; } = GameState.Playing;
     public bool IsGameplayActive => CurrentState == GameState.Playing;
 
-    public float EnemyDamageMultiplier => currentDifficulty == DifficultyLevel.Normal ? 0.76f : (currentDifficulty == DifficultyLevel.Pesadilla ? 1.32f : 1.0f);
-    public float EnemyHealthMultiplier => currentDifficulty == DifficultyLevel.Normal ? 0.84f : (currentDifficulty == DifficultyLevel.Pesadilla ? 1.24f : 1.0f);
+    public float EnemyDamageMultiplier => currentDifficulty == DifficultyLevel.Normal ? 0.76f : (currentDifficulty == DifficultyLevel.Pesadilla ? 1.35f : 1.0f);
+    public float EnemyHealthMultiplier => currentDifficulty == DifficultyLevel.Normal ? 0.84f : (currentDifficulty == DifficultyLevel.Pesadilla ? 1.32f : 1.0f);
     public float BleedChanceMultiplier => currentDifficulty == DifficultyLevel.Normal ? 0.65f : (currentDifficulty == DifficultyLevel.Pesadilla ? 1.35f : 1.0f);
-    public float CreatureSpeedMultiplier => currentDifficulty == DifficultyLevel.Normal ? 0.90f : (currentDifficulty == DifficultyLevel.Pesadilla ? 1.12f : 1.0f);
+    public float CreatureSpeedMultiplier => currentDifficulty == DifficultyLevel.Normal ? 0.90f : (currentDifficulty == DifficultyLevel.Pesadilla ? 1.15f : 1.0f);
+    public int NightmareWaveCreatureCount => currentDifficulty == DifficultyLevel.Normal ? 10 : (currentDifficulty == DifficultyLevel.Pesadilla ? 18 : 14);
     public string DifficultyDisplayName => currentDifficulty == DifficultyLevel.Normal ? "Normal" : (currentDifficulty == DifficultyLevel.Pesadilla ? "Pesadilla" : "Veterano");
 
     [Header("Monedas, Bajas y Estadísticas")]
@@ -548,7 +549,7 @@ public class GameManager : MonoBehaviour
             waveText.enableAutoSizing = true;
             waveText.fontSizeMin = 14f;
             waveText.fontSizeMax = 20f;
-            waveText.overflowMode = TextOverflowModes.Ellipsis;
+            waveText.overflowMode = TextOverflowModes.Truncate;
         }
 
         // Notificación flotante tipo toast abajo-centro (sobre la barra de armas -> 0 solapes arriba!)
@@ -560,7 +561,7 @@ public class GameManager : MonoBehaviour
             statusMessageText.enableAutoSizing = true;
             statusMessageText.fontSizeMin = 13f;
             statusMessageText.fontSizeMax = 18f;
-            statusMessageText.overflowMode = TextOverflowModes.Ellipsis;
+            statusMessageText.overflowMode = TextOverflowModes.Truncate;
         }
 
         // Arriba derecha (pegado a la esquina derecha)
@@ -1716,10 +1717,10 @@ public class GameManager : MonoBehaviour
             float signedAngle = Vector3.SignedAngle(flatFwd, flatTo, Vector3.up);
 
             string arrow;
-            if (Mathf.Abs(signedAngle) <= 22f) arrow = "▲";
-            else if (signedAngle > 22f && signedAngle < 135f) arrow = "▶";
-            else if (signedAngle < -22f && signedAngle > -135f) arrow = "◀";
-            else arrow = "▼";
+            if (Mathf.Abs(signedAngle) <= 22f) arrow = "^";
+            else if (signedAngle > 22f && signedAngle < 135f) arrow = ">";
+            else if (signedAngle < -22f && signedAngle > -135f) arrow = "<";
+            else arrow = "v";
 
             compassText.color = col;
             compassText.text = $"{cardinal} · {yaw:000}°    {arrow}  {label}  ({dist:0} m)";
