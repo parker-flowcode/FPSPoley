@@ -337,6 +337,7 @@ public class LootChest : MonoBehaviour
         fxObj.transform.position = transform.position + Vector3.up * 0.72f;
 
         ParticleSystem ps = fxObj.AddComponent<ParticleSystem>();
+        ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
         var main = ps.main;
         main.duration = 0.8f;
         main.loop = false;

@@ -155,6 +155,7 @@ public class BloodFXManager : MonoBehaviour
         fxObj.transform.rotation = Quaternion.LookRotation(dir);
 
         ParticleSystem ps = fxObj.AddComponent<ParticleSystem>();
+        ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
         var main = ps.main;
         main.duration = 0.55f;
         main.loop = false;
@@ -212,6 +213,7 @@ public class BloodFXManager : MonoBehaviour
         chunkFx.transform.rotation = Quaternion.LookRotation(dir);
 
         ParticleSystem ps = chunkFx.AddComponent<ParticleSystem>();
+        ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
         var main = ps.main;
         main.duration = 0.45f;
         main.loop = false;
@@ -261,6 +263,7 @@ public class BloodFXManager : MonoBehaviour
         flash.range = radius * 2.5f;
 
         ParticleSystem ps = root.AddComponent<ParticleSystem>();
+        ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
         var main = ps.main;
         main.duration = 0.75f;
         main.loop = false;
@@ -298,6 +301,7 @@ public class BloodFXManager : MonoBehaviour
         GameObject smokeObj = new GameObject("ExplosionSmokePlume");
         smokeObj.transform.SetParent(root.transform, false);
         ParticleSystem smokePs = smokeObj.AddComponent<ParticleSystem>();
+        smokePs.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
         var sMain = smokePs.main;
         sMain.duration = 1.1f;
         sMain.loop = false;
@@ -396,6 +400,7 @@ public class BloodFXManager : MonoBehaviour
         fxObj.transform.rotation = Quaternion.LookRotation(Vector3.up);
 
         ParticleSystem ps = fxObj.AddComponent<ParticleSystem>();
+        ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
         var main = ps.main;
         main.duration = 1.1f;
         main.loop = false;
@@ -440,6 +445,7 @@ public class BloodFXManager : MonoBehaviour
         fxObj.transform.position = worldPos + Vector3.up * 0.25f;
 
         ParticleSystem ps = fxObj.AddComponent<ParticleSystem>();
+        ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
         var main = ps.main;
         main.duration = 0.45f;
         main.loop = false;

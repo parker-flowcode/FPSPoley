@@ -435,6 +435,7 @@ public class Bullet : MonoBehaviour
         exhaustObj.transform.SetParent(visualRoot.transform, false);
         exhaustObj.transform.localPosition = new Vector3(0f, 0f, -0.46f);
         ParticleSystem ps = exhaustObj.AddComponent<ParticleSystem>();
+        ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
         var main = ps.main;
         main.duration = 5f;
         main.loop = true;
