@@ -255,8 +255,10 @@ public class BloodFXManager : MonoBehaviour
         GameObject root = new GameObject("PolygonExplosionFX");
         root.transform.position = pos;
 
-        // Flash de luz naranja intenso
-        Light flash = root.AddComponent<Light>();
+        // Flash de luz naranja intenso en un GameObject hijo para destruirlo limpio en URP
+        GameObject flashObj = new GameObject("ExplosionFlashLight");
+        flashObj.transform.SetParent(root.transform, false);
+        Light flash = flashObj.AddComponent<Light>();
         flash.type = LightType.Point;
         flash.color = new Color(1f, 0.52f, 0.12f);
         flash.intensity = 15f;
@@ -350,7 +352,7 @@ public class BloodFXManager : MonoBehaviour
         }
         StartCoroutine(AnimateExplosionFlashSphere(coreSphere, radius));
 
-        Destroy(flash, 0.26f);
+        Destroy(flashObj, 0.26f);
         Destroy(root, 2.4f);
     }
 
