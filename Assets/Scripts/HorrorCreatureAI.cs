@@ -474,7 +474,8 @@ public class HorrorCreatureAI : MonoBehaviour
         float dist = Vector3.Distance(transform.position, player.position);
         if (dist <= attackHitReach && HasClearMeleeLineToPlayer())
         {
-            PlayerHealth ph = player.GetComponent<PlayerHealth>() ?? player.GetComponentInParent<PlayerHealth>();
+            PlayerHealth ph = player.GetComponent<PlayerHealth>();
+            if (ph == null) ph = player.GetComponentInParent<PlayerHealth>();
             if (ph != null)
             {
                 ph.RecibirDaño(pendingDamageAmount, bleedChance: 0.68f, damageSourcePos: transform.position);

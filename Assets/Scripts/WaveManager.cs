@@ -725,16 +725,20 @@ public class WaveManager : MonoBehaviour
 
     private GameObject ChooseSwatPrefabForWave(int wave, int index, int total)
     {
-        if (wave == 2)
+        if (wave >= 2)
         {
             if (index >= total - 2 && sniperEnemyPrefab != null) return sniperEnemyPrefab;
             if (index >= 3 && rifleEnemyPrefab != null) return rifleEnemyPrefab;
-            return smgEnemyPrefab ?? rifleEnemyPrefab ?? sniperEnemyPrefab;
+            if (smgEnemyPrefab != null) return smgEnemyPrefab;
+            if (rifleEnemyPrefab != null) return rifleEnemyPrefab;
+            return sniperEnemyPrefab;
         }
 
         if (index == total - 1 && sniperEnemyPrefab != null) return sniperEnemyPrefab;
         if (index >= 3 && rifleEnemyPrefab != null) return rifleEnemyPrefab;
-        return smgEnemyPrefab ?? rifleEnemyPrefab ?? sniperEnemyPrefab;
+        if (smgEnemyPrefab != null) return smgEnemyPrefab;
+        if (rifleEnemyPrefab != null) return rifleEnemyPrefab;
+        return sniperEnemyPrefab;
     }
 
     private void UnlockSummitVictory()
