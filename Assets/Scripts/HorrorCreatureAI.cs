@@ -170,7 +170,7 @@ public class HorrorCreatureAI : MonoBehaviour
     private void ResolvePlayer()
     {
         if (player != null) return;
-        PlayerController pc = FindFirstObjectByType<PlayerController>();
+        PlayerController pc = FindAnyObjectByType<PlayerController>();
         if (pc != null)
         {
             player = pc.transform;

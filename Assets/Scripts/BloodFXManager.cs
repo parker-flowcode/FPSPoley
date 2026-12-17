@@ -29,7 +29,7 @@ public class BloodFXManager : MonoBehaviour
     public static BloodFXManager EnsureInstance()
     {
         if (Instance != null) return Instance;
-        BloodFXManager existing = FindFirstObjectByType<BloodFXManager>();
+        BloodFXManager existing = FindAnyObjectByType<BloodFXManager>();
         if (existing != null)
         {
             Instance = existing;

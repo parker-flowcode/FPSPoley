@@ -281,7 +281,7 @@ public static class FPSPoleyPolygonBuilder
 
     private static void PlacePlayerAtRefugeSpawn()
     {
-        PlayerController player = Object.FindFirstObjectByType<PlayerController>();
+        PlayerController player = Object.FindAnyObjectByType<PlayerController>();
         if (player == null) return;
         // Spawnear dentro de la Casa Base mirando hacia la puerta principal (+Z, Patio Central)
         player.transform.position = new Vector3(0f, 1.0f, -31.0f);
@@ -825,7 +825,7 @@ public static class FPSPoleyPolygonBuilder
 
     private static void BakeCleanNavMesh()
     {
-        NavMeshSurface surface = Object.FindFirstObjectByType<NavMeshSurface>();
+        NavMeshSurface surface = Object.FindAnyObjectByType<NavMeshSurface>();
         if (surface == null)
         {
             GameObject go = new GameObject("NavMesh_Surface");
@@ -881,7 +881,7 @@ public static class FPSPoleyPolygonBuilder
         RenderSettings.ambientEquatorColor = new Color(0.56f, 0.62f, 0.66f);
         RenderSettings.ambientGroundColor = new Color(0.30f, 0.34f, 0.28f);
 
-        foreach (Light l in Object.FindObjectsByType<Light>(FindObjectsSortMode.None))
+        foreach (Light l in Object.FindObjectsByType<Light>())
         {
             if (l != null && l.type == LightType.Directional)
             {
@@ -900,10 +900,10 @@ public static class FPSPoleyPolygonBuilder
     // --- Reutilización limpia de armas, HUD, monstruos y olas ---
     private static void SetupPolygonBloodFX()
     {
-        BloodFXManager blood = Object.FindFirstObjectByType<BloodFXManager>();
+        BloodFXManager blood = Object.FindAnyObjectByType<BloodFXManager>();
         if (blood == null)
         {
-            GameManager gm = Object.FindFirstObjectByType<GameManager>();
+            GameManager gm = Object.FindAnyObjectByType<GameManager>();
             if (gm != null) blood = gm.gameObject.AddComponent<BloodFXManager>();
         }
         if (blood != null)
@@ -948,7 +948,7 @@ public static class FPSPoleyPolygonBuilder
 
     private static void SetupExpandedPlayerArsenalAndUpgrades(GameObject rocketPrefab)
     {
-        PlayerController player = Object.FindFirstObjectByType<PlayerController>();
+        PlayerController player = Object.FindAnyObjectByType<PlayerController>();
         if (player == null) return;
         if (player.GetComponent<PlayerUpgrades>() == null) player.gameObject.AddComponent<PlayerUpgrades>();
 
@@ -1021,7 +1021,7 @@ public static class FPSPoleyPolygonBuilder
 
     private static void SetupTacticalHUDAddon()
     {
-        GameManager gm = Object.FindFirstObjectByType<GameManager>();
+        GameManager gm = Object.FindAnyObjectByType<GameManager>();
         if (gm == null) return;
         TacticalHUDAddon addon = gm.GetComponent<TacticalHUDAddon>();
         if (addon == null) addon = gm.gameObject.AddComponent<TacticalHUDAddon>();
@@ -1083,10 +1083,10 @@ public static class FPSPoleyPolygonBuilder
 
     private static void ConfigureWavesAndInitialSwat(List<Vector3> rawSpawns, List<GameObject> monsters, SummitExtractionZone extraction)
     {
-        WaveManager wm = Object.FindFirstObjectByType<WaveManager>();
+        WaveManager wm = Object.FindAnyObjectByType<WaveManager>();
         if (wm == null)
         {
-            GameManager gm = Object.FindFirstObjectByType<GameManager>();
+            GameManager gm = Object.FindAnyObjectByType<GameManager>();
             if (gm != null) wm = gm.gameObject.AddComponent<WaveManager>();
             else wm = new GameObject("WaveManager").AddComponent<WaveManager>();
         }
@@ -1100,7 +1100,7 @@ public static class FPSPoleyPolygonBuilder
         if (extraction != null) wm.extractionZone = extraction;
         if (monsters != null && monsters.Count > 0) wm.horrorCreaturePrefabs = monsters;
 
-        GameManager gmCfg = Object.FindFirstObjectByType<GameManager>();
+        GameManager gmCfg = Object.FindAnyObjectByType<GameManager>();
         if (gmCfg != null)
         {
             gmCfg.timeLimit = 300f;

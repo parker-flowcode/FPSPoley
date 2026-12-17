@@ -296,9 +296,9 @@ public class LootChest : MonoBehaviour
     private void GiveLoot(GameObject playerObj)
     {
         GameManager gm = GameManager.Instance;
-        PlayerHealth health = playerObj != null ? playerObj.GetComponentInParent<PlayerHealth>() : FindFirstObjectByType<PlayerHealth>();
-        PlayerGrenade grenade = playerObj != null ? playerObj.GetComponentInParent<PlayerGrenade>() : FindFirstObjectByType<PlayerGrenade>();
-        WeaponManager wm = playerObj != null ? playerObj.GetComponentInParent<WeaponManager>() : FindFirstObjectByType<WeaponManager>();
+        PlayerHealth health = playerObj != null ? playerObj.GetComponentInParent<PlayerHealth>() : FindAnyObjectByType<PlayerHealth>();
+        PlayerGrenade grenade = playerObj != null ? playerObj.GetComponentInParent<PlayerGrenade>() : FindAnyObjectByType<PlayerGrenade>();
+        WeaponManager wm = playerObj != null ? playerObj.GetComponentInParent<WeaponManager>() : FindAnyObjectByType<WeaponManager>();
 
         List<string> rewards = new List<string>();
         int coins = 0;

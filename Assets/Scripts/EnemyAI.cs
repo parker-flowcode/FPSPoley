@@ -107,7 +107,7 @@ public class EnemyAI : MonoBehaviour
 
         if (player == null)
         {
-            PlayerController pc = FindFirstObjectByType<PlayerController>();
+            PlayerController pc = FindAnyObjectByType<PlayerController>();
             if (pc != null)
             {
                 player = pc.transform;

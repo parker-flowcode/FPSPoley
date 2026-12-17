@@ -197,8 +197,8 @@ public class GameManager : MonoBehaviour
         isGameOver = false;
         isVictory = false;
 
-        cameraInputControllers = FindObjectsByType<CinemachineInputAxisController>(FindObjectsSortMode.None);
-        cachedWaveManager = FindFirstObjectByType<WaveManager>();
+        cameraInputControllers = FindObjectsByType<CinemachineInputAxisController>();
+        cachedWaveManager = FindAnyObjectByType<WaveManager>();
         cachedMainCamera = Camera.main;
 
         if (statusMessageText != null)
@@ -211,7 +211,7 @@ public class GameManager : MonoBehaviour
         UpdateHUD();
 
         // Arrancar en Menú Principal si existe MenuManager (salvo recarga rápida "Jugar de nuevo")
-        MenuManager menu = FindFirstObjectByType<MenuManager>();
+        MenuManager menu = FindAnyObjectByType<MenuManager>();
         if (startInMainMenu && menu != null && !SkipMainMenuOnReload)
         {
             SetGameState(GameState.MainMenu);
@@ -236,8 +236,8 @@ public class GameManager : MonoBehaviour
         Cursor.visible = !(gameplay || isCinematic || isDying);
 
         if (cameraInputControllers == null || cameraInputControllers.Length == 0)
-            cameraInputControllers = FindObjectsByType<CinemachineInputAxisController>(FindObjectsSortMode.None);
-        cachedWaveManager = FindFirstObjectByType<WaveManager>();
+            cameraInputControllers = FindObjectsByType<CinemachineInputAxisController>();
+        cachedWaveManager = FindAnyObjectByType<WaveManager>();
         cachedMainCamera = Camera.main;
 
         foreach (CinemachineInputAxisController ctrl in cameraInputControllers)
@@ -315,7 +315,7 @@ public class GameManager : MonoBehaviour
         {
             timeRemaining = GetEffectiveTimeLimit();
             UpdateTimerUI();
-            foreach (EnemyHealth eh in FindObjectsByType<EnemyHealth>(FindObjectsSortMode.None))
+            foreach (EnemyHealth eh in FindObjectsByType<EnemyHealth>())
             {
                 if (eh != null) eh.ApplyCurrentDifficultyScaling();
             }
@@ -364,7 +364,7 @@ public class GameManager : MonoBehaviour
 
     private void EnsureHUDElements()
     {
-        Canvas canvas = timerText != null ? timerText.canvas : FindFirstObjectByType<Canvas>();
+        Canvas canvas = timerText != null ? timerText.canvas : FindAnyObjectByType<Canvas>();
         if (canvas == null) return;
 
         TMP_FontAsset defaultFont = timerText != null ? timerText.font : null;
@@ -495,7 +495,7 @@ public class GameManager : MonoBehaviour
     /// </summary>
     public void ApplyCleanHUDLayout()
     {
-        Canvas canvas = timerText != null ? timerText.canvas : FindFirstObjectByType<Canvas>();
+        Canvas canvas = timerText != null ? timerText.canvas : FindAnyObjectByType<Canvas>();
         if (canvas != null)
         {
             CanvasScaler scaler = canvas.GetComponent<CanvasScaler>();
@@ -853,7 +853,7 @@ public class GameManager : MonoBehaviour
 
     private void EnsureCombatFeedbackUI()
     {
-        Canvas canvas = timerText != null ? timerText.canvas : FindFirstObjectByType<Canvas>();
+        Canvas canvas = timerText != null ? timerText.canvas : FindAnyObjectByType<Canvas>();
         if (canvas == null) return;
 
         // 1. Viñeta radial de daño / salud baja / curación
@@ -1633,17 +1633,17 @@ public class GameManager : MonoBehaviour
             searchedSceneRefs = true;
             if (cachedPlayerTransform == null)
             {
-                PlayerController pc = FindFirstObjectByType<PlayerController>();
+                PlayerController pc = FindAnyObjectByType<PlayerController>();
                 if (pc != null) cachedPlayerTransform = pc.transform;
             }
             if (cachedRefugeTransform == null)
             {
-                DepositBox box = FindFirstObjectByType<DepositBox>();
+                DepositBox box = FindAnyObjectByType<DepositBox>();
                 if (box != null) cachedRefugeTransform = box.transform;
             }
             if (cachedHeliZoneTransform == null)
             {
-                SummitExtractionZone zone = FindFirstObjectByType<SummitExtractionZone>();
+                SummitExtractionZone zone = FindAnyObjectByType<SummitExtractionZone>();
                 if (zone != null) cachedHeliZoneTransform = zone.transform;
             }
         }
@@ -1733,7 +1733,7 @@ public class GameManager : MonoBehaviour
 
     private static Transform FindNearestAliveEnemy(Vector3 fromPos)
     {
-        EnemyHealth[] enemies = FindObjectsByType<EnemyHealth>(FindObjectsSortMode.None);
+        EnemyHealth[] enemies = FindObjectsByType<EnemyHealth>();
         Transform best = null;
         float bestSqr = float.MaxValue;
         foreach (EnemyHealth e in enemies)
@@ -1780,7 +1780,7 @@ public class GameManager : MonoBehaviour
             ShowMessage($"+{amount} monedas guardadas en el Refugio ({totalCoinsDeposited}/{targetBaseCoins})");
         }
 
-        WaveManager wm = FindFirstObjectByType<WaveManager>();
+        WaveManager wm = FindAnyObjectByType<WaveManager>();
         if (wm != null)
             wm.CheckAndUnlockExtractionIfReady();
 
@@ -1832,7 +1832,7 @@ public class GameManager : MonoBehaviour
         SoundManager.Instance?.PlayVictory();
 
         // Si no hubiera MenuManager, mostrar resumen clásico en HUD
-        if (FindFirstObjectByType<MenuManager>() == null)
+        if (FindAnyObjectByType<MenuManager>() == null)
         {
             int totalScoreCoins = depositedCoins + carriedCoins;
             int secsLeft = Mathf.CeilToInt(timeRemaining);
@@ -1906,7 +1906,7 @@ public class GameManager : MonoBehaviour
         isVictory = false;
         UpdateTimerUI();
 
-        WaveManager wm = FindFirstObjectByType<WaveManager>();
+        WaveManager wm = FindAnyObjectByType<WaveManager>();
         if (wm != null)
             wavesCleared = wm.ExtractionReady ? wm.TotalWaves : Mathf.Max(0, wm.CurrentWave - 1);
 
@@ -1915,7 +1915,7 @@ public class GameManager : MonoBehaviour
         SetGameState(GameState.GameOver);
         SoundManager.Instance?.PlayGameOver();
 
-        if (FindFirstObjectByType<MenuManager>() == null)
+        if (FindAnyObjectByType<MenuManager>() == null)
             ShowMessage($"¡TIEMPO AGOTADO!\nMonedas en Refugio: {depositedCoins}  |  Bajas: {kills}\nPulsa R para reiniciar");
         else if (statusMessageText != null)
             statusMessageText.text = string.Empty;

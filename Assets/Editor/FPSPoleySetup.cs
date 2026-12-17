@@ -38,8 +38,8 @@ public static class FPSPoleySetup
 
     private static void SetupAudioAndListeners()
     {
-        GameManager gm = Object.FindFirstObjectByType<GameManager>();
-        SoundManager sm = Object.FindFirstObjectByType<SoundManager>();
+        GameManager gm = Object.FindAnyObjectByType<GameManager>();
+        SoundManager sm = Object.FindAnyObjectByType<SoundManager>();
         if (sm == null)
         {
             GameObject host = gm != null ? gm.gameObject : new GameObject("SoundManager");
@@ -50,8 +50,8 @@ public static class FPSPoleySetup
         EditorUtility.SetDirty(sm.gameObject);
 
         // Asegurar exactamente un AudioListener activo en la cámara principal
-        Camera mainCam = Camera.main != null ? Camera.main : Object.FindFirstObjectByType<Camera>();
-        AudioListener[] listeners = Object.FindObjectsByType<AudioListener>(FindObjectsSortMode.None);
+        Camera mainCam = Camera.main != null ? Camera.main : Object.FindAnyObjectByType<Camera>();
+        AudioListener[] listeners = Object.FindObjectsByType<AudioListener>();
         if (listeners.Length == 0 && mainCam != null)
         {
             mainCam.gameObject.AddComponent<AudioListener>();
@@ -92,7 +92,7 @@ public static class FPSPoleySetup
         Light sunLight = RenderSettings.sun;
         if (sunLight == null)
         {
-            foreach (Light l in Object.FindObjectsByType<Light>(FindObjectsSortMode.None))
+            foreach (Light l in Object.FindObjectsByType<Light>())
             {
                 if (l.type == LightType.Directional)
                 {
@@ -210,7 +210,7 @@ public static class FPSPoleySetup
         EditorUtility.SetDirty(volObj);
 
         // 6. Activar Post-Processing y SMAA en la cámara principal
-        Camera mainCam = Camera.main != null ? Camera.main : Object.FindFirstObjectByType<Camera>();
+        Camera mainCam = Camera.main != null ? Camera.main : Object.FindAnyObjectByType<Camera>();
         if (mainCam != null)
         {
             UniversalAdditionalCameraData camData = mainCam.GetComponent<UniversalAdditionalCameraData>();
@@ -333,7 +333,7 @@ public static class FPSPoleySetup
 
         // Conectar animador de rotores al Helicóptero existente (sin moverlo)
         GameObject heliObj = null;
-        foreach (Transform tr in Object.FindObjectsByType<Transform>(FindObjectsSortMode.None))
+        foreach (Transform tr in Object.FindObjectsByType<Transform>())
         {
             if (tr.name.IndexOf("Helicopter", System.StringComparison.OrdinalIgnoreCase) >= 0)
             {
@@ -495,7 +495,7 @@ public static class FPSPoleySetup
     private static void SetupMenusTutorialAndEventSystem()
     {
         // 1. EventSystem compatible con el Nuevo Input System (Unity 6)
-        EventSystem es = Object.FindFirstObjectByType<EventSystem>();
+        EventSystem es = Object.FindAnyObjectByType<EventSystem>();
         if (es == null)
         {
             GameObject esObj = new GameObject("EventSystem", typeof(EventSystem), typeof(InputSystemUIInputModule));
@@ -523,16 +523,16 @@ public static class FPSPoleySetup
         }
 
         // 3. Conectar MenuManager y TutorialManager en GameManager
-        GameManager gm = Object.FindFirstObjectByType<GameManager>();
+        GameManager gm = Object.FindAnyObjectByType<GameManager>();
         if (gm != null)
         {
             gm.startInMainMenu = true;
 
-            TutorialManager tm = Object.FindFirstObjectByType<TutorialManager>();
+            TutorialManager tm = Object.FindAnyObjectByType<TutorialManager>();
             if (tm == null)
                 tm = gm.gameObject.AddComponent<TutorialManager>();
 
-            MenuManager mm = Object.FindFirstObjectByType<MenuManager>();
+            MenuManager mm = Object.FindAnyObjectByType<MenuManager>();
             if (mm == null)
                 mm = gm.gameObject.AddComponent<MenuManager>();
 
@@ -542,7 +542,7 @@ public static class FPSPoleySetup
 
     private static int AuditPlacedSwatEnemiesOnNavMesh()
     {
-        EnemyAI[] placed = Object.FindObjectsByType<EnemyAI>(FindObjectsSortMode.None);
+        EnemyAI[] placed = Object.FindObjectsByType<EnemyAI>();
         int count = 0;
 
         foreach (EnemyAI ai in placed)
@@ -676,7 +676,7 @@ public static class FPSPoleySetup
         int auditedSwat = AuditPlacedSwatEnemiesOnNavMesh();
 
         // 6. Actualizar WaveManager conservando sus spawnPoints (re-ajustados al NavMesh actual) + 8 Criaturas chetadas saliendo del suelo
-        WaveManager wm = Object.FindFirstObjectByType<WaveManager>();
+        WaveManager wm = Object.FindAnyObjectByType<WaveManager>();
         if (wm != null)
         {
             if (smgPrefab != null) wm.smgEnemyPrefab = smgPrefab;
@@ -698,10 +698,10 @@ public static class FPSPoleySetup
         int creepCount = SetupNightmareModeAndCreatures();
 
         // 7. Asegurar BloodFXManager, EventSystem, Tutorial Interactivo, Menús, Audio e Iluminación URP (sin tocar el mapa)
-        GameManager gmFinal = Object.FindFirstObjectByType<GameManager>();
+        GameManager gmFinal = Object.FindAnyObjectByType<GameManager>();
         if (gmFinal != null)
         {
-            if (Object.FindFirstObjectByType<BloodFXManager>() == null)
+            if (Object.FindAnyObjectByType<BloodFXManager>() == null)
                 gmFinal.gameObject.AddComponent<BloodFXManager>();
 
             gmFinal.timeLimit = 280f;
@@ -712,7 +712,7 @@ public static class FPSPoleySetup
         SetupMenusTutorialAndEventSystem();
         SetupTramo7Systems();
 
-        PlayerShooting psFinal = Object.FindFirstObjectByType<PlayerShooting>();
+        PlayerShooting psFinal = Object.FindAnyObjectByType<PlayerShooting>();
         if (psFinal != null)
         {
             psFinal.autoReloadOnEmpty = true;
@@ -862,7 +862,7 @@ public static class FPSPoleySetup
         }
 
         // Eliminar textos 3D fantasma ("New Text" / "Sample text") que flotan fuera del HUD Canvas
-        foreach (TMP_Text tmp in Object.FindObjectsByType<TMP_Text>(FindObjectsSortMode.None))
+        foreach (TMP_Text tmp in Object.FindObjectsByType<TMP_Text>())
         {
             if (tmp != null && tmp.canvas == null)
             {
@@ -871,7 +871,7 @@ public static class FPSPoleySetup
                     Object.DestroyImmediate(tmp.gameObject);
             }
         }
-        foreach (TextMesh tm in Object.FindObjectsByType<TextMesh>(FindObjectsSortMode.None))
+        foreach (TextMesh tm in Object.FindObjectsByType<TextMesh>())
         {
             if (tm != null && (tm.text == "New Text" || tm.text == "Hello World"))
                 Object.DestroyImmediate(tm.gameObject);
@@ -887,18 +887,18 @@ public static class FPSPoleySetup
         }
         else if (!hasExistingShelter)
         {
-            DepositBox existingDeposit = Object.FindFirstObjectByType<DepositBox>();
+            DepositBox existingDeposit = Object.FindAnyObjectByType<DepositBox>();
             if (existingDeposit != null)
                 oldChestPos = existingDeposit.transform.position;
         }
 
         // Eliminar balas y granadas sueltas en la escena
-        foreach (Bullet b in Object.FindObjectsByType<Bullet>(FindObjectsSortMode.None))
+        foreach (Bullet b in Object.FindObjectsByType<Bullet>())
         {
             if (b != null && b.gameObject.scene.IsValid())
                 Object.DestroyImmediate(b.gameObject);
         }
-        foreach (Grenade g in Object.FindObjectsByType<Grenade>(FindObjectsSortMode.None))
+        foreach (Grenade g in Object.FindObjectsByType<Grenade>())
         {
             if (g != null && g.gameObject.scene.IsValid())
                 Object.DestroyImmediate(g.gameObject);
@@ -921,7 +921,7 @@ public static class FPSPoleySetup
     private static void EnsureBaseWorldColliders()
     {
         // Verificar que el Terrain tiene TerrainCollider activo y sincronizado para evitar bugs de suelo
-        foreach (Terrain t in Object.FindObjectsByType<Terrain>(FindObjectsSortMode.None))
+        foreach (Terrain t in Object.FindObjectsByType<Terrain>())
         {
             if (t == null) continue;
             TerrainCollider tc = t.GetComponent<TerrainCollider>();
@@ -956,7 +956,7 @@ public static class FPSPoleySetup
         GameObject tunel = GameObject.Find("Tunel");
         GameObject stairs = GameObject.Find("Stairs");
         GameObject plataformas = GameObject.Find("Plataformas");
-        PlayerController player = Object.FindFirstObjectByType<PlayerController>();
+        PlayerController player = Object.FindAnyObjectByType<PlayerController>();
 
         tunelBounds = tunel != null ? GetCombinedBounds(tunel) : new Bounds(new Vector3(95f, 1f, 55f), new Vector3(14f, 5f, 6f));
         tunelCenter = tunelBounds.center;
@@ -1907,7 +1907,7 @@ public static class FPSPoleySetup
         }
 
         // Mejorar el rango cilíndrico e imán de TODAS las monedas activas
-        foreach (Coin c in Object.FindObjectsByType<Coin>(FindObjectsSortMode.None))
+        foreach (Coin c in Object.FindObjectsByType<Coin>())
         {
             c.pickupRange = 2.2f;
             c.magnetRange = 4.4f;
@@ -2098,7 +2098,7 @@ public static class FPSPoleySetup
 
     private static void BakeNavMesh()
     {
-        NavMeshSurface[] surfaces = Object.FindObjectsByType<NavMeshSurface>(FindObjectsSortMode.None);
+        NavMeshSurface[] surfaces = Object.FindObjectsByType<NavMeshSurface>();
         foreach (NavMeshSurface surface in surfaces)
         {
             if (surface != null)
@@ -2235,8 +2235,8 @@ public static class FPSPoleySetup
         }
 
         // Configurar WaveManager en GameManager (o en objeto propio)
-        GameManager gm = Object.FindFirstObjectByType<GameManager>();
-        WaveManager wm = Object.FindFirstObjectByType<WaveManager>();
+        GameManager gm = Object.FindAnyObjectByType<GameManager>();
+        WaveManager wm = Object.FindAnyObjectByType<WaveManager>();
         if (wm == null)
         {
             GameObject host = gm != null ? gm.gameObject : new GameObject("WaveManager");
@@ -2303,8 +2303,8 @@ public static class FPSPoleySetup
         if (c3 != null) creepPrefabs.Add(c3);
 
         // 4. Asegurar NightmareAtmosphereController y enlazar WaveManager (2 oleadas SWAT + 8 Criaturas Pesadilla en 2 oleadas subterráneas)
-        GameManager gm = Object.FindFirstObjectByType<GameManager>();
-        NightmareAtmosphereController atmos = Object.FindFirstObjectByType<NightmareAtmosphereController>();
+        GameManager gm = Object.FindAnyObjectByType<GameManager>();
+        NightmareAtmosphereController atmos = Object.FindAnyObjectByType<NightmareAtmosphereController>();
         if (atmos == null)
         {
             GameObject host = gm != null ? gm.gameObject : new GameObject("NightmareAtmosphereController");
@@ -2312,7 +2312,7 @@ public static class FPSPoleySetup
             EditorUtility.SetDirty(host);
         }
 
-        WaveManager wm = Object.FindFirstObjectByType<WaveManager>();
+        WaveManager wm = Object.FindAnyObjectByType<WaveManager>();
         if (wm != null)
         {
             wm.totalWaves = 3;
@@ -2761,13 +2761,13 @@ public static class FPSPoleySetup
 
     private static Canvas FindMainHudCanvas()
     {
-        GameManager gm = Object.FindFirstObjectByType<GameManager>();
+        GameManager gm = Object.FindAnyObjectByType<GameManager>();
         if (gm != null && gm.timerText != null)
         {
             Canvas c = gm.timerText.GetComponentInParent<Canvas>();
             if (c != null) return c;
         }
-        foreach (Canvas c in Object.FindObjectsByType<Canvas>(FindObjectsSortMode.None))
+        foreach (Canvas c in Object.FindObjectsByType<Canvas>())
         {
             if (c != null && c.renderMode == RenderMode.ScreenSpaceOverlay && c.name != "EnemyHealthCanvas")
                 return c;
@@ -2777,7 +2777,7 @@ public static class FPSPoleySetup
 
     private static void SetupHUD()
     {
-        GameManager gm = Object.FindFirstObjectByType<GameManager>();
+        GameManager gm = Object.FindAnyObjectByType<GameManager>();
         Canvas canvas = FindMainHudCanvas();
         if (gm == null || canvas == null) return;
 
@@ -2928,7 +2928,7 @@ public static class FPSPoleySetup
     private static void SetupPlayerWeapons(
         GameObject bulletPistol, GameObject bulletShotgun, GameObject bulletRifle, GameObject bulletSniper, GameObject grenadePrefab, GameObject knifePrefab = null)
     {
-        PlayerController player = Object.FindFirstObjectByType<PlayerController>();
+        PlayerController player = Object.FindAnyObjectByType<PlayerController>();
         if (player == null) return;
 
         PlayerShooting shooting = player.GetComponent<PlayerShooting>();
@@ -3674,7 +3674,7 @@ public static class FPSPoleySetup
 
     private static void NormalizeWeaponHolderAlignment()
     {
-        Camera mainCam = Camera.main != null ? Camera.main : Object.FindFirstObjectByType<Camera>();
+        Camera mainCam = Camera.main != null ? Camera.main : Object.FindAnyObjectByType<Camera>();
         if (mainCam == null) return;
 
         Transform holder = mainCam.transform.Find("WeaponHolder");

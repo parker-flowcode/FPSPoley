@@ -342,7 +342,7 @@ public class PlayerHealth : MonoBehaviour
         PlayerShooting shooter = GetComponent<PlayerShooting>();
         if (shooter != null) shooter.ResetStateOnDeath();
 
-        Camera mainCam = Camera.main != null ? Camera.main : FindFirstObjectByType<Camera>();
+        Camera mainCam = Camera.main != null ? Camera.main : FindAnyObjectByType<Camera>();
         CinemachineBrain brain = mainCam != null ? mainCam.GetComponent<CinemachineBrain>() : null;
         if (brain != null) brain.enabled = false;
 

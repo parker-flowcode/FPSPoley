@@ -516,7 +516,7 @@ public class TutorialManager : MonoBehaviour
         }
 
         if (hudCanvas == null)
-            hudCanvas = FindFirstObjectByType<Canvas>();
+            hudCanvas = FindAnyObjectByType<Canvas>();
 
         if (hudCanvas == null) return;
 

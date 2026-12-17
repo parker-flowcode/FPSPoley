@@ -101,7 +101,7 @@ public class SoundManager : MonoBehaviour
     {
         if (Instance != null) return Instance;
 
-        SoundManager existing = FindFirstObjectByType<SoundManager>();
+        SoundManager existing = FindAnyObjectByType<SoundManager>();
         if (existing != null)
         {
             Instance = existing;
@@ -165,7 +165,7 @@ public class SoundManager : MonoBehaviour
 
     private void EnsureAudioListener()
     {
-        AudioListener[] listeners = FindObjectsByType<AudioListener>(FindObjectsSortMode.None);
+        AudioListener[] listeners = FindObjectsByType<AudioListener>();
         if (listeners.Length == 0)
         {
             Camera cam = Camera.main;

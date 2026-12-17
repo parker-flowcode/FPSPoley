@@ -77,7 +77,7 @@ public class NightmareAtmosphereController : MonoBehaviour
     {
         if (Instance != null) return Instance;
 
-        NightmareAtmosphereController existing = FindFirstObjectByType<NightmareAtmosphereController>();
+        NightmareAtmosphereController existing = FindAnyObjectByType<NightmareAtmosphereController>();
         if (existing != null)
         {
             Instance = existing;
@@ -128,7 +128,7 @@ public class NightmareAtmosphereController : MonoBehaviour
         sunLight = RenderSettings.sun;
         if (sunLight == null)
         {
-            foreach (Light l in FindObjectsByType<Light>(FindObjectsSortMode.None))
+            foreach (Light l in FindObjectsByType<Light>())
             {
                 if (l.type == LightType.Directional)
                 {
@@ -154,7 +154,7 @@ public class NightmareAtmosphereController : MonoBehaviour
         // 4. Clonar VolumeProfile URP en ejecución
         GameObject volObj = GameObject.Find("FPSPoley_GlobalVolume");
         if (volObj != null) globalVolume = volObj.GetComponent<Volume>();
-        if (globalVolume == null) globalVolume = FindFirstObjectByType<Volume>();
+        if (globalVolume == null) globalVolume = FindAnyObjectByType<Volume>();
 
         if (globalVolume != null && globalVolume.sharedProfile != null)
         {

@@ -74,15 +74,15 @@ public class WaveManager : MonoBehaviour
         squadContainer = existingSquad != null ? existingSquad.transform : new GameObject("EnemigosSWAT").transform;
 
         if (extractionZone == null)
-            extractionZone = FindFirstObjectByType<SummitExtractionZone>();
-        cachedPlayerTr = FindFirstObjectByType<PlayerController>()?.transform;
-        cachedChests = FindObjectsByType<LootChest>(FindObjectsSortMode.None);
+            extractionZone = FindAnyObjectByType<SummitExtractionZone>();
+        cachedPlayerTr = FindAnyObjectByType<PlayerController>()?.transform;
+        cachedChests = FindObjectsByType<LootChest>();
 
         // Asegurar 2 oleadas SWAT + 1 Ronda Final Pesadilla
         if (swatWaves < 1) swatWaves = 2;
         if (totalWaves < swatWaves + 1) totalWaves = swatWaves + 1;
 
-        EnemyHealth[] initialEnemies = FindObjectsByType<EnemyHealth>(FindObjectsSortMode.None);
+        EnemyHealth[] initialEnemies = FindObjectsByType<EnemyHealth>();
 
         // Respaldo: si se borraron spawnPoints manualmente, capturar las posiciones de los enemigos iniciales
         if (spawnPoints.Count == 0 && initialEnemies.Length > 0)
@@ -262,7 +262,7 @@ public class WaveManager : MonoBehaviour
                 // Si el modo Supervivencia Infinita está activo, reabastecer cofres y lanzar nueva oleada escalada
                 if (endlessSurvivalMode)
                 {
-                    if (cachedChests == null) cachedChests = FindObjectsByType<LootChest>(FindObjectsSortMode.None);
+                    if (cachedChests == null) cachedChests = FindObjectsByType<LootChest>();
                     foreach (LootChest ch in cachedChests)
                         if (ch != null) ch.ResetChest();
                     StartCoroutine(SpawnSwatWaveRoutine(currentWave + 1, true));
@@ -542,7 +542,7 @@ public class WaveManager : MonoBehaviour
         if (spawnPoints.Count == 0) return;
 
         // Barajado aleatorio Fisher-Yates + filtro de distancia al jugador (>= 12m) para que NUNCA salgan en el mismo sitio
-        if (cachedPlayerTr == null) cachedPlayerTr = FindFirstObjectByType<PlayerController>()?.transform;
+        if (cachedPlayerTr == null) cachedPlayerTr = FindAnyObjectByType<PlayerController>()?.transform;
         Transform playerTr = cachedPlayerTr;
         List<Vector3> shuffled = new List<Vector3>();
         foreach (Vector3 pt in spawnPoints)
@@ -564,7 +564,7 @@ public class WaveManager : MonoBehaviour
         // Reabastecer cofres de botín cada 2 rondas para incentivar la exploración
         if (wave % 2 == 1 && wave > 1)
         {
-            if (cachedChests == null) cachedChests = FindObjectsByType<LootChest>(FindObjectsSortMode.None);
+            if (cachedChests == null) cachedChests = FindObjectsByType<LootChest>();
             foreach (LootChest ch in cachedChests)
                 if (ch != null) ch.ResetChest();
         }
@@ -637,7 +637,7 @@ public class WaveManager : MonoBehaviour
         }
         if (validPrefabs.Count == 0) return;
 
-        if (cachedPlayerTr == null) cachedPlayerTr = FindFirstObjectByType<PlayerController>()?.transform;
+        if (cachedPlayerTr == null) cachedPlayerTr = FindAnyObjectByType<PlayerController>()?.transform;
         Transform playerTr = cachedPlayerTr;
         List<Vector3> candidatePoints = new List<Vector3>();
         foreach (Vector3 pt in spawnPoints)

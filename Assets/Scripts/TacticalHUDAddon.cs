@@ -71,7 +71,7 @@ public class TacticalHUDAddon : MonoBehaviour
             if (c != null) return c;
         }
 
-        foreach (Canvas c in FindObjectsByType<Canvas>(FindObjectsSortMode.None))
+        foreach (Canvas c in FindObjectsByType<Canvas>())
         {
             if (c != null && c.renderMode == RenderMode.ScreenSpaceOverlay && c.name != "EnemyHealthCanvas")
                 return c;
@@ -316,7 +316,7 @@ public class TacticalHUDAddon : MonoBehaviour
         }
 
         // Actualizar barra rápida del arsenal
-        if (weaponManager == null) weaponManager = FindFirstObjectByType<WeaponManager>();
+        if (weaponManager == null) weaponManager = FindAnyObjectByType<WeaponManager>();
         if (weaponManager != null && weaponStripLabel != null)
         {
             sb.Clear();
@@ -349,11 +349,11 @@ public class TacticalHUDAddon : MonoBehaviour
 
     private void UpdateRadar()
     {
-        if (playerTr == null) playerTr = FindFirstObjectByType<PlayerController>()?.transform;
+        if (playerTr == null) playerTr = FindAnyObjectByType<PlayerController>()?.transform;
         if (playerTr == null) return;
 
-        if (refugeTr == null) refugeTr = FindFirstObjectByType<DepositBox>()?.transform;
-        if (heliTr == null) heliTr = FindFirstObjectByType<SummitExtractionZone>()?.transform;
+        if (refugeTr == null) refugeTr = FindAnyObjectByType<DepositBox>()?.transform;
+        if (heliTr == null) heliTr = FindAnyObjectByType<SummitExtractionZone>()?.transform;
 
         int dotIdx = 0;
 
@@ -369,7 +369,7 @@ public class TacticalHUDAddon : MonoBehaviour
 
         // 3. Cofres sin abrir (Dorado)
         if (cachedChests == null)
-            cachedChests = FindObjectsByType<LootChest>(FindObjectsSortMode.None);
+            cachedChests = FindObjectsByType<LootChest>();
 
         foreach (LootChest ch in cachedChests)
         {
@@ -379,7 +379,7 @@ public class TacticalHUDAddon : MonoBehaviour
         }
 
         // 4. Enemigos activos (Rojo)
-        foreach (EnemyHealth eh in FindObjectsByType<EnemyHealth>(FindObjectsSortMode.None))
+        foreach (EnemyHealth eh in FindObjectsByType<EnemyHealth>())
         {
             if (eh == null || eh.salud <= 0f || dotIdx >= radarDots.Count) continue;
             if (Vector3.Distance(playerTr.position, eh.transform.position) <= safeRange)

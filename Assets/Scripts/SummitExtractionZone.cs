@@ -22,7 +22,7 @@ public class SummitExtractionZone : MonoBehaviour
 
     void Start()
     {
-        waveManager = FindFirstObjectByType<WaveManager>();
+        waveManager = FindAnyObjectByType<WaveManager>();
         ApplyVisualState();
     }
 

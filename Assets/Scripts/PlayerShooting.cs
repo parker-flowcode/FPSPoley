@@ -80,7 +80,9 @@ public class PlayerShooting : MonoBehaviour
     private CinemachineCamera cinemachineCam;
     private CinemachineInputAxisController[] axisControllers;
     private float[][] baseAxisGains;
+#if ENABLE_LEGACY_INPUT_MANAGER
     private float[][] baseAxisLegacyGains;
+#endif
     private float normalFov = 60f;
     private bool isZooming = false;
     private float adsBlend = 0f;
@@ -258,7 +260,7 @@ public class PlayerShooting : MonoBehaviour
         playerGrenade = GetComponentInParent<PlayerGrenade>();
         playerKnife = GetComponentInParent<PlayerKnife>();
         playerHealth = GetComponentInParent<PlayerHealth>();
-        cinemachineCam = FindFirstObjectByType<CinemachineCamera>();
+        cinemachineCam = FindAnyObjectByType<CinemachineCamera>();
         if (cinemachineCam != null)
             normalFov = cinemachineCam.Lens.FieldOfView;
         else if (Camera.main != null)
@@ -797,23 +799,29 @@ public class PlayerShooting : MonoBehaviour
 
     private void CacheCameraAxisGains()
     {
-        axisControllers = FindObjectsByType<CinemachineInputAxisController>(FindObjectsSortMode.None);
+        axisControllers = FindObjectsByType<CinemachineInputAxisController>();
         if (axisControllers == null || axisControllers.Length == 0) return;
 
         baseAxisGains = new float[axisControllers.Length][];
+#if ENABLE_LEGACY_INPUT_MANAGER
         baseAxisLegacyGains = new float[axisControllers.Length][];
+#endif
         for (int i = 0; i < axisControllers.Length; i++)
         {
             var ctrl = axisControllers[i];
             if (ctrl == null || ctrl.Controllers == null) continue;
             int n = ctrl.Controllers.Count;
             baseAxisGains[i] = new float[n];
+#if ENABLE_LEGACY_INPUT_MANAGER
             baseAxisLegacyGains[i] = new float[n];
+#endif
             for (int j = 0; j < n; j++)
             {
                 if (ctrl.Controllers[j] == null) continue;
                 baseAxisGains[i][j] = ctrl.Controllers[j].Input.Gain;
+#if ENABLE_LEGACY_INPUT_MANAGER
                 baseAxisLegacyGains[i][j] = ctrl.Controllers[j].Input.LegacyGain;
+#endif
             }
         }
     }
@@ -842,7 +850,9 @@ public class PlayerShooting : MonoBehaviour
             {
                 if (ctrl.Controllers[j] == null) continue;
                 ctrl.Controllers[j].Input.Gain = baseAxisGains[i][j] * mult;
+#if ENABLE_LEGACY_INPUT_MANAGER
                 ctrl.Controllers[j].Input.LegacyGain = baseAxisLegacyGains[i][j] * mult;
+#endif
             }
         }
     }

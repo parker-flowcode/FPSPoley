@@ -39,7 +39,7 @@ public class Coin : MonoBehaviour
     private void FindPlayer()
     {
         if (playerTransform != null) return;
-        PlayerController pc = FindFirstObjectByType<PlayerController>();
+        PlayerController pc = FindAnyObjectByType<PlayerController>();
         if (pc != null)
         {
             playerTransform = pc.transform;

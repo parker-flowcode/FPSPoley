@@ -41,7 +41,7 @@ public class PlayerKnife : MonoBehaviour
 
     void Start()
     {
-        Camera cam = Camera.main != null ? Camera.main : FindFirstObjectByType<Camera>();
+        Camera cam = Camera.main != null ? Camera.main : FindAnyObjectByType<Camera>();
         if (cam != null)
         {
             cameraTransform = cam.transform;
@@ -321,7 +321,7 @@ public class PlayerKnife : MonoBehaviour
         if (knifeRoot != null) return;
         if (cameraTransform == null)
         {
-            Camera cam = Camera.main != null ? Camera.main : FindFirstObjectByType<Camera>();
+            Camera cam = Camera.main != null ? Camera.main : FindAnyObjectByType<Camera>();
             if (cam != null) cameraTransform = cam.transform;
         }
         if (cameraTransform == null) return;

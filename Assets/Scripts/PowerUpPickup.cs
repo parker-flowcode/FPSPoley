@@ -87,7 +87,7 @@ public class PowerUpPickup : MonoBehaviour
     void Start()
     {
         startPos = transform.position;
-        playerTr = FindFirstObjectByType<PlayerController>()?.transform;
+        playerTr = FindAnyObjectByType<PlayerController>()?.transform;
     }
 
     void Update()
@@ -103,7 +103,7 @@ public class PowerUpPickup : MonoBehaviour
         transform.position = startPos + Vector3.up * (Mathf.Sin(elapsed * 3.5f) * 0.16f);
 
         if (playerTr == null)
-            playerTr = FindFirstObjectByType<PlayerController>()?.transform;
+            playerTr = FindAnyObjectByType<PlayerController>()?.transform;
 
         if (playerTr != null && Vector3.Distance(playerTr.position, transform.position) <= pickupRadius)
         {

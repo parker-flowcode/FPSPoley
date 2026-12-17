@@ -15,7 +15,7 @@ public class HelicopterVictoryCinematic : MonoBehaviour
 
     public static void Play(Transform helicopterTransform, int completedWaves)
     {
-        HelicopterVictoryCinematic existing = FindFirstObjectByType<HelicopterVictoryCinematic>();
+        HelicopterVictoryCinematic existing = FindAnyObjectByType<HelicopterVictoryCinematic>();
         if (existing == null)
         {
             GameObject host = GameManager.Instance != null ? GameManager.Instance.gameObject : new GameObject("HelicopterVictoryCinematic");
@@ -39,17 +39,17 @@ public class HelicopterVictoryCinematic : MonoBehaviour
         }
 
         // Guardar cuchillo y ocultar arma en primera persona del jugador durante la cinemática exterior
-        PlayerKnife knife = FindFirstObjectByType<PlayerKnife>();
+        PlayerKnife knife = FindAnyObjectByType<PlayerKnife>();
         if (knife != null) knife.HolsterKnife();
 
-        PlayerShooting ps = FindFirstObjectByType<PlayerShooting>();
+        PlayerShooting ps = FindAnyObjectByType<PlayerShooting>();
         if (ps != null && ps.weaponTransform != null)
             ps.weaponTransform.gameObject.SetActive(false);
 
         // Localizar helicóptero si no se pasó explícitamente
         if (heli == null)
         {
-            HelicopterRotorAnimator hra = FindFirstObjectByType<HelicopterRotorAnimator>();
+            HelicopterRotorAnimator hra = FindAnyObjectByType<HelicopterRotorAnimator>();
             if (hra != null) heli = hra.transform;
         }
 
@@ -167,7 +167,7 @@ public class HelicopterVictoryCinematic : MonoBehaviour
             canvas = GameManager.Instance.timerText.GetComponentInParent<Canvas>();
         if (canvas == null)
         {
-            foreach (Canvas c in FindObjectsByType<Canvas>(FindObjectsSortMode.None))
+            foreach (Canvas c in FindObjectsByType<Canvas>())
             {
                 if (c != null && c.renderMode == RenderMode.ScreenSpaceOverlay && c.name != "EnemyHealthCanvas")
                 {

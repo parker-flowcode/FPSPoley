@@ -68,7 +68,7 @@ public class MenuManager : MonoBehaviour
 
         tutorialManager = GetComponent<TutorialManager>();
         if (tutorialManager == null)
-            tutorialManager = FindFirstObjectByType<TutorialManager>();
+            tutorialManager = FindAnyObjectByType<TutorialManager>();
         if (tutorialManager == null)
             tutorialManager = gameObject.AddComponent<TutorialManager>();
 
@@ -183,7 +183,7 @@ public class MenuManager : MonoBehaviour
         if (pauseSummaryText == null || GameManager.Instance == null) return;
 
         GameManager gm = GameManager.Instance;
-        WaveManager wm = FindFirstObjectByType<WaveManager>();
+        WaveManager wm = FindAnyObjectByType<WaveManager>();
         string waveInfo = wm != null
             ? (wm.ExtractionReady
                 ? "Cima despejada"
@@ -197,7 +197,7 @@ public class MenuManager : MonoBehaviour
     private void PopulateEndScreen(bool isVictory)
     {
         GameManager gm = GameManager.Instance;
-        WaveManager wm = FindFirstObjectByType<WaveManager>();
+        WaveManager wm = FindAnyObjectByType<WaveManager>();
 
         int targetCoins = gm != null ? gm.targetBaseCoins : 30;
         int depositedTotal = gm != null ? gm.totalCoinsDeposited : 0;
@@ -395,7 +395,7 @@ public class MenuManager : MonoBehaviour
 
     public static void EnsureEventSystem()
     {
-        EventSystem es = FindFirstObjectByType<EventSystem>();
+        EventSystem es = FindAnyObjectByType<EventSystem>();
         if (es == null)
         {
             GameObject esObj = new GameObject("EventSystem", typeof(EventSystem), typeof(InputSystemUIInputModule));
@@ -426,7 +426,7 @@ public class MenuManager : MonoBehaviour
         }
 
         if (hudCanvas == null)
-            hudCanvas = FindFirstObjectByType<Canvas>();
+            hudCanvas = FindAnyObjectByType<Canvas>();
         if (hudCanvas == null) return;
 
         if (hudCanvas.GetComponent<GraphicRaycaster>() == null)

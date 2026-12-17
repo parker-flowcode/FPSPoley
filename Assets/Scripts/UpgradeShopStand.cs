@@ -78,7 +78,7 @@ public class UpgradeShopStand : MonoBehaviour
             case PerkType.BotasTacticas: ok = upg.BuyMobilityPerk(); break;
             case PerkType.ManosAgiles:
                 ok = upg.BuyFastHandsPerk();
-                if (ok) FindFirstObjectByType<WeaponManager>()?.RefreshCurrentWeaponStats();
+                if (ok) FindAnyObjectByType<WeaponManager>()?.RefreshCurrentWeaponStats();
                 break;
         }
 

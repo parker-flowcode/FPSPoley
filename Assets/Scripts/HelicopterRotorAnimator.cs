@@ -33,7 +33,7 @@ public class HelicopterRotorAnimator : MonoBehaviour
         if (mainRotor == null) mainRotor = FindChildRecursive(transform, "Blade_001");
         if (tailRotor == null) tailRotor = FindChildRecursive(transform, "Blade_002");
 
-        extractionZone = FindFirstObjectByType<SummitExtractionZone>();
+        extractionZone = FindAnyObjectByType<SummitExtractionZone>();
         currentMainSpeed = idleMainSpeed;
         currentTailSpeed = idleTailSpeed;
         propBlock = new MaterialPropertyBlock();

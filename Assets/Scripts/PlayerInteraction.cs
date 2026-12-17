@@ -13,7 +13,7 @@ public class PlayerInteraction : MonoBehaviour
     {
         weaponManager = GetComponentInParent<WeaponManager>();
         if (weaponManager == null)
-            weaponManager = FindFirstObjectByType<WeaponManager>();
+            weaponManager = FindAnyObjectByType<WeaponManager>();
         cachedMainCamera = Camera.main;
     }
 
